@@ -37,7 +37,7 @@ const store = {
 
 const isLocalFrontend = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const API_BASE_URL = window.bloomEd_API_URL
-    || (isLocalFrontend ? 'http://localhost:5000/api' : 'https://edulars-api.onrender.com/api');
+    || (isLocalFrontend ? 'http://localhost:5000/api' : 'https://bloomed-backend.onrender.com/api');
 const API_TOKEN_KEY = 'bloomEd.accessToken';
 const ADMIN_ACCESS_FEATURE_LABELS = {
     student_directory: 'Student directory',
