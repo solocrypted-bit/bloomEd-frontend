@@ -162,6 +162,7 @@ async function updateSchoolBranding() {
     const logo = document.getElementById('schoolLogo');
     const logoContainer = document.getElementById('schoolLogoContainer');
     if (branding.schoolLogoData) {
+        logo.style.transform = getSchoolLogoTransform(branding.schoolLogoOffsetX, branding.schoolLogoOffsetY);
         logo.src = branding.schoolLogoData;
         logo.classList.remove('hidden');
         logoContainer.classList.remove('hidden');

@@ -26,6 +26,8 @@ const store = {
     settings: {
         schoolName: '',
         schoolLogoData: '',
+        schoolLogoOffsetX: 0,
+        schoolLogoOffsetY: 0,
         primaryColor: '#16a34a',
         academicYear: '',
         emailNotifications: false,
@@ -80,6 +82,15 @@ function applySchoolTheme(color = store.settings.primaryColor) {
     }
 }
 
+function normalizeSchoolLogoOffset(value) {
+    const offset = Number(value);
+    return Number.isFinite(offset) ? Math.min(25, Math.max(-25, Math.round(offset))) : 0;
+}
+
+function getSchoolLogoTransform(offsetX = 0, offsetY = 0) {
+    return `translate(${normalizeSchoolLogoOffset(offsetX)}%, ${normalizeSchoolLogoOffset(offsetY)}%) scale(1.5)`;
+}
+
 function applySchoolBranding() {
     const name = store.settings.schoolName.trim() || 'bloomEd';
     const nameElement = document.getElementById('schoolBrandName');
@@ -91,6 +102,7 @@ function applySchoolBranding() {
     nameElement.textContent = name;
     if (store.settings.schoolLogoData) {
         const logoData = store.settings.schoolLogoData;
+        logo.style.transform = getSchoolLogoTransform(store.settings.schoolLogoOffsetX, store.settings.schoolLogoOffsetY);
         logo.onerror = () => {
             if (logo.src !== logoData) return;
             logo.classList.add('hidden');
