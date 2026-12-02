@@ -1,23 +1,24 @@
 // ===================== ADMIN ENROLLMENT HISTORY AND CHART =====================
 function getAdminEnrollmentHistory() {
     const currentSession = store.settings.academicYear;
-    const currentSessionStartYear = /^(\d{4})-\d{4}$/.exec(currentSession);
     const historicalSessions = store.studentEnrollmentHistory
-        .slice()
-        .sort((a, b) => b.sessionsAgo - a.sessionsAgo)
-        .map(record => {
-            const sessionStartYear = currentSessionStartYear
-                ? Number(currentSessionStartYear[1]) - record.sessionsAgo
-                : null;
-            const session = sessionStartYear === null
-                ? `${record.sessionsAgo} sessions ago`
-                : `${sessionStartYear}-${sessionStartYear + 1}`;
-
-            return { session, studentCount: record.studentCount };
-        });
+        .filter(record => record.academicYear && record.academicYear !== currentSession)
+        .map(record => ({
+            session: record.academicYear,
+            studentCount: Number(record.studentCount)
+        }))
+        .filter(record => Number.isInteger(record.studentCount) && record.studentCount >= 0)
+        .sort((a, b) => a.session.localeCompare(b.session, undefined, { numeric: true }))
+        .slice(-5);
+    const currentSnapshot = store.studentEnrollmentHistory.find(
+        record => record.academicYear === currentSession
+    );
+    const currentCount = currentSnapshot
+        ? Number(currentSnapshot.studentCount)
+        : store.students.length;
     const enrollment = [
         ...historicalSessions,
-        { session: currentSession, studentCount: store.students.length }
+        { session: currentSession, studentCount: currentCount }
     ];
 
     return enrollment.map((record, index) => ({
@@ -253,7 +254,7 @@ function renderDashboard() {
             <section class="rounded-xl border border-slate-100 bg-white p-5 shadow-sm" aria-labelledby="enrollment-history-heading">
                 <div class="mb-4">
                     <h2 id="enrollment-history-heading" class="text-lg font-bold text-slate-800">Student enrollment history</h2>
-                    <p class="text-sm text-slate-500">Student count across the previous five sessions and the current session.</p>
+                    <p class="text-sm text-slate-500">Enrollment counts saved from the student registry for up to five previous sessions and the current session.</p>
                 </div>
                 <div class="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600" aria-label="Chart legend">
                     <span><span class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-green-600"></span>Growth</span>
@@ -263,7 +264,9 @@ function renderDashboard() {
                 <div class="relative h-72 w-full">
                     <canvas id="adminEnrollmentChart" role="img" aria-label="Line chart showing student enrollment by academic session"></canvas>
                 </div>
-                <p class="mt-3 text-xs text-slate-500">Enrollment counts reflect the student records currently stored for this school.</p>
+                <p class="mt-3 text-xs text-slate-500">${enrollmentHistory.length === 1
+                    ? 'This is the first recorded session. The current count follows the active student registry; earlier sessions were not saved.'
+                    : 'Enrollment counts reflect the active student registry recorded for each session.'}</p>
                 <details class="group mt-4 border-t border-slate-100 pt-4">
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-primary-700 transition hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                         <span class="group-open:hidden">More details</span>

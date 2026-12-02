@@ -242,6 +242,9 @@ async function loadStoreData() {
             paths.assignmentSubmissions = '/assignment-submissions';
         }
     }
+    if (store.currentUser?.role === 'admin') {
+        paths.studentEnrollmentHistory = '/dashboard/enrollment-history';
+    }
 
     const keys = Object.keys(paths);
     const results = await Promise.all(keys.map(key =>
@@ -267,6 +270,7 @@ async function loadStoreData() {
             attendance: Number(item.attendance || 0)
         };
     });
+    store.studentEnrollmentHistory = records.studentEnrollmentHistory || [];
     store.assignments = (records.assignments || []).map(item => ({ ...item, class: item.className }));
     store.assignmentSubmissions = records.assignmentSubmissions || [];
     store.grades = records.grades || [];
