@@ -160,15 +160,15 @@ async function updateSchoolBranding() {
     const branding = await apiRequest('/auth/branding');
     document.getElementById('loginSchoolName').textContent = branding.schoolName || 'bloomEd';
     const logo = document.getElementById('schoolLogo');
-    const placeholder = document.getElementById('schoolLogoPlaceholder');
+    const logoContainer = document.getElementById('schoolLogoContainer');
     if (branding.schoolLogoData) {
         logo.src = branding.schoolLogoData;
         logo.classList.remove('hidden');
-        placeholder.classList.add('hidden');
+        logoContainer.classList.remove('hidden');
     } else {
         logo.removeAttribute('src');
         logo.classList.add('hidden');
-        placeholder.classList.remove('hidden');
+        logoContainer.classList.add('hidden');
     }
 }
 
