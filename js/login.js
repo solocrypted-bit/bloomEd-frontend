@@ -176,8 +176,36 @@ async function initializeAuthExperience() {
     document.getElementById('loginForm').addEventListener('submit', handleLogin);
     setLoginMode('admin');
     buildStudentWalkers();
-    // Reveal the welcome screen straight away so the walk and the entrance
-    // transition never wait on the branding request below.
+
+    if (sessionStorage.getItem(API_TOKEN_KEY)) {
+        const authExperience = document.getElementById('authExperience');
+        const mainApp = document.getElementById('mainApp');
+        authExperience.classList.add('hidden');
+        mainApp.classList.remove('hidden');
+        document.getElementById('pageContent').innerHTML =
+            '<div role="status" class="flex h-64 items-center justify-center gap-3 text-sm text-slate-500"><i class="fas fa-circle-notch fa-spin text-primary-600" aria-hidden="true"></i>Restoring your session…</div>';
+
+        try {
+            const result = await apiRequest('/auth/me');
+            await enterMainApp(result.user);
+        } catch (error) {
+            store.currentUser = null;
+            store.currentRole = null;
+            mainApp.classList.add('hidden');
+            authExperience.classList.remove('hidden');
+            showLoginScreen();
+            showLoginError(sessionStorage.getItem(API_TOKEN_KEY)
+                ? `Could not restore your session: ${error.message}`
+                : 'Your session has expired. Please sign in again.');
+            try {
+                await updateSchoolBranding();
+            } catch (brandingError) {
+                console.error('Unable to load public school branding.', brandingError);
+            }
+        }
+        return;
+    }
+
     showWelcomeScreen();
     try {
         await updateSchoolBranding();
@@ -187,6 +215,23 @@ async function initializeAuthExperience() {
 }
 
 // ===================== AUTHENTICATION AND SESSION STARTUP =====================
+async function enterMainApp(user) {
+    store.currentUser = user;
+    store.currentRole = user.role;
+    await loadStoreData();
+
+    document.getElementById('authExperience').classList.add('hidden');
+    document.getElementById('mainApp').classList.remove('hidden');
+    document.getElementById('userName').textContent = user.name;
+    document.getElementById('userRole').textContent = user.role.charAt(0).toUpperCase() + user.role.slice(1);
+    const avatarColor = store.settings.primaryColor.replace('#', '');
+    document.getElementById('userAvatar').src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=${avatarColor}&color=fff`;
+
+    renderSidebar();
+    navigateTo('dashboard');
+    renderActivityPanels();
+}
+
 async function handleLogin(event) {
     event.preventDefault();
     const errorMessage = document.getElementById('loginError');
@@ -215,20 +260,7 @@ async function handleLogin(event) {
             body: JSON.stringify(credentials)
         });
         sessionStorage.setItem(API_TOKEN_KEY, result.token);
-        store.currentUser = result.user;
-        store.currentRole = result.user.role;
-        await loadStoreData();
-
-        document.getElementById('authExperience').classList.add('hidden');
-        document.getElementById('mainApp').classList.remove('hidden');
-        document.getElementById('userName').textContent = result.user.name;
-        document.getElementById('userRole').textContent = result.user.role.charAt(0).toUpperCase() + result.user.role.slice(1);
-        const avatarColor = store.settings.primaryColor.replace('#', '');
-        document.getElementById('userAvatar').src = `https://ui-avatars.com/api/?name=${encodeURIComponent(result.user.name)}&background=${avatarColor}&color=fff`;
-
-        renderSidebar();
-        navigateTo('dashboard');
-        renderActivityPanels();
+        await enterMainApp(result.user);
     } catch (error) {
         sessionStorage.removeItem(API_TOKEN_KEY);
         store.currentUser = null;
