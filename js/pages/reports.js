@@ -51,7 +51,13 @@ function downloadSchoolReport(reportType) {
         showToast('That report is not available.', 'error');
         return;
     }
-    const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const csvCell = value => {
+        const text = String(value ?? '');
+        const safeText = typeof value === 'string' && /^[\s]*[=+\-@]/.test(text)
+            ? `'${text}`
+            : text;
+        return `"${safeText.replace(/"/g, '""')}"`;
+    };
     const csv = [report.headers, ...report.rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
