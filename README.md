@@ -85,6 +85,9 @@ the backend's privately configured `SUPER_ADMIN_EMAIL` and
 school administrator. The console generates the school ID and administrator
 ID, marks the school and administrator verified and active, and provides
 school suspension, administrator activation/deactivation, and password reset.
+Super-admins can search a school's teacher profiles and login accounts by email,
+review saved details, reactivate a teacher account, or create a missing teacher
+profile for a matching teacher login. Recovery does not change the password.
 The URL is not secret; access is enforced by the API.
 
 Administrators can create classes, teacher accounts, and student records in
