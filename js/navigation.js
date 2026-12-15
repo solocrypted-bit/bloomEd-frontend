@@ -23,6 +23,7 @@ function navigateTo(page) {
         }
     }
 
+    closeSidebar();
     store.currentPage = page;
     renderSidebar();
     const content = document.getElementById('pageContent');
