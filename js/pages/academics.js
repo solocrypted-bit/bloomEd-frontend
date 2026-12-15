@@ -17,23 +17,90 @@ function gradeLetter(score) {
     return 'F';
 }
 
+function formatGradeScore(score) {
+    return String(Number(Number(score).toFixed(2)));
+}
+
+function formatGradeComponentScore(score, maximum) {
+    return score === null ? '—' : `${formatGradeScore(score)} / ${maximum}`;
+}
+
+function buildGradeResultRows(grades) {
+    const rows = [];
+    const components = new Map();
+    grades.forEach(grade => {
+        const type = grade.assessmentType;
+        if (type !== 'Test' && type !== 'Exam') {
+            rows.push({
+                ...grade,
+                componentType: 'legacy',
+                score: Number(grade.score),
+                testScore: null,
+                examScore: null,
+                testMaximum: null,
+                examMaximum: null
+            });
+            return;
+        }
+        const key = JSON.stringify([
+            grade.studentId,
+            String(grade.subject || '').trim().toLowerCase(),
+            String(grade.term || '').trim().toLowerCase(),
+            String(grade.academicYear || '').trim()
+        ]);
+        let row = components.get(key);
+        if (!row) {
+            row = {
+                studentId: grade.studentId,
+                subject: grade.subject,
+                teacher: grade.teacher || '',
+                term: grade.term || '',
+                academicYear: grade.academicYear || '',
+                componentType: 'components',
+                score: null,
+                testScore: null,
+                examScore: null,
+                testMaximum: null,
+                examMaximum: null
+            };
+            components.set(key, row);
+            rows.push(row);
+        }
+        row.testMaximum = Number(grade.testWeight) === 30 ? 30 : 40;
+        row.examMaximum = 100 - row.testMaximum;
+        row[type === 'Test' ? 'testScore' : 'examScore'] = Number(grade.score);
+        if (grade.teacher) row.teacher = grade.teacher;
+    });
+    return rows.map(row => {
+        if (row.componentType === 'components' &&
+            row.testScore !== null && row.examScore !== null) {
+            row.score = row.testScore + row.examScore;
+        }
+        return row;
+    });
+}
+
 function renderGrades() {
     if (store.currentRole !== 'student') {
         return '<div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="status">Student grade records are only available to students.</div>';
     }
     const student = getCurrentStudent();
-    const grades = store.grades.filter(grade => grade.studentId === student?.id);
-    const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+    const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student?.id));
+    const completedGrades = grades.filter(grade => grade.score !== null);
+    const average = completedGrades.length
+        ? Math.round(completedGrades.reduce((sum, grade) => sum + grade.score, 0) / completedGrades.length)
+        : null;
     return `
     <div class="space-y-6">
         <div><h1 class="text-2xl font-bold text-slate-800">My Grades</h1><p class="text-slate-500">Review your subject scores and academic progress.</p></div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${average}%</p><p class="text-sm text-slate-500">Average score</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${grades.filter(grade => gradeLetter(grade.score) === 'A').length}</p><p class="text-sm text-slate-500">A grades</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-slate-700">${grades.length}</p><p class="text-sm text-slate-500">Subjects</p></div></div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${average === null ? '—' : `${average}%`}</p><p class="text-sm text-slate-500">Average score</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${completedGrades.filter(grade => gradeLetter(grade.score) === 'A').length}</p><p class="text-sm text-slate-500">A grades</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-slate-700">${grades.length}</p><p class="text-sm text-slate-500">Subjects</p></div></div>
         <div class="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm"><table class="w-full text-left text-sm">
-            <thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Subject</th><th class="px-4 py-3">Teacher</th><th class="px-4 py-3">Score</th><th class="px-4 py-3">Grade</th><th class="px-4 py-3">Term</th></tr></thead>
+            <thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Subject</th><th class="px-4 py-3">Teacher</th><th class="px-4 py-3">CA / Test</th><th class="px-4 py-3">Exam</th><th class="px-4 py-3">Score</th><th class="px-4 py-3">Grade</th><th class="px-4 py-3">Term</th></tr></thead>
             <tbody class="divide-y divide-slate-100">${grades.map(grade => {
-                const score = Number(grade.score);
-                return `<tr><td class="px-4 py-3">${escapeHTML(grade.subject)}</td><td class="px-4 py-3 text-slate-500">${escapeHTML(grade.teacher || 'Not assigned')}</td><td class="px-4 py-3"><span class="font-semibold text-primary-700">${score}%</span></td><td class="px-4 py-3"><span class="rounded bg-primary-50 px-2 py-1 text-xs font-bold text-primary-700">${gradeLetter(score)}</span></td><td class="px-4 py-3 text-slate-500">${escapeHTML(grade.term || 'Current term')}</td></tr>`;
-            }).join('') || '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No grades have been recorded yet.</td></tr>'}</tbody>
+                const hasComponents = grade.componentType === 'components';
+                const gradeValue = grade.score === null ? '—' : gradeLetter(grade.score);
+                return `<tr><td class="px-4 py-3">${escapeHTML(grade.subject)}</td><td class="px-4 py-3 text-slate-500">${escapeHTML(grade.teacher || 'Not assigned')}</td><td class="px-4 py-3">${hasComponents ? formatGradeComponentScore(grade.testScore, grade.testMaximum) : '—'}</td><td class="px-4 py-3">${hasComponents ? formatGradeComponentScore(grade.examScore, grade.examMaximum) : '—'}</td><td class="px-4 py-3"><span class="font-semibold text-primary-700">${grade.score === null ? 'Pending' : `${formatGradeScore(grade.score)}%`}</span></td><td class="px-4 py-3"><span class="rounded bg-primary-50 px-2 py-1 text-xs font-bold text-primary-700">${gradeValue}</span></td><td class="px-4 py-3 text-slate-500">${escapeHTML(grade.term || 'Current term')}</td></tr>`;
+            }).join('') || '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No grades have been recorded yet.</td></tr>'}</tbody>
         </table></div>
     </div>`;
 }
@@ -45,22 +112,34 @@ function renderGradeEntry() {
     return `
     <div class="space-y-6">
         <div><h1 class="text-2xl font-bold text-slate-800">Record Grades</h1><p class="text-slate-500">Save assessment results for students in your authorized classes.</p></div>
-        <form onsubmit="recordGrade(event)" class="grid max-w-2xl gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+        <form id="gradeEntryForm" onsubmit="recordGrade(event)" class="grid max-w-2xl gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
             <label class="grid gap-1 text-sm font-medium text-slate-700">Class
                 <select id="gradeClass" name="className" required class="rounded-lg border p-2" onchange="updateGradeStudentOptions(this.value)" ${assignedClasses.length ? '' : 'disabled'}>
                     ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)}</option>`).join('')}
                 </select>
             </label>
             <label class="grid gap-1 text-sm font-medium text-slate-700">Student
-                <select id="gradeStudent" name="studentId" required class="rounded-lg border p-2" ${students.length ? '' : 'disabled'}>
+                <select id="gradeStudent" name="studentId" required class="rounded-lg border p-2" onchange="updateGradeScoreLimit()" ${students.length ? '' : 'disabled'}>
                     ${students.map(student => `<option value="${escapeHTML(student.id)}">${escapeHTML(student.name)}</option>`).join('')}
                 </select>
             </label>
             <div class="grid gap-4 sm:grid-cols-2">
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Subject<input name="subject" required maxlength="100" class="rounded-lg border p-2"></label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Subject<input name="subject" required maxlength="100" oninput="updateGradeScoreLimit()" class="rounded-lg border p-2"></label>
                 <label class="grid gap-1 text-sm font-medium text-slate-700">Assessment<input name="assessment" required maxlength="120" placeholder="Assessment name" class="rounded-lg border p-2"></label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Score (%)<input name="score" type="number" min="0" max="100" required class="rounded-lg border p-2"></label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Term<input name="term" value="${escapeHTML(store.settings.term || 'Current Term')}" class="rounded-lg border p-2"></label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Assessment component
+                    <select id="gradeAssessmentType" name="assessmentType" required onchange="updateGradeScoreLimit(true)" class="rounded-lg border p-2"><option value="Test">Test / CA</option><option value="Exam">Exam</option></select>
+                </label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Test / CA weighting
+                    <select id="gradeTestWeight" name="testWeight" onchange="updateGradeScoreLimit(true)" class="rounded-lg border p-2"><option value="40">40%</option><option value="30">30%</option></select>
+                </label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Exam weighting
+                    <output id="gradeExamWeight" class="rounded-lg border border-slate-200 bg-slate-50 p-2">60%</output>
+                </label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Score (out of <span id="gradeScoreMaximum">40%</span>)
+                    <input id="gradeScore" name="score" type="number" min="0" max="40" step="0.01" required class="rounded-lg border p-2">
+                    <span id="gradeScoreHelp" class="text-xs font-normal text-slate-500">Enter the points earned for this component.</span>
+                </label>
+                <label class="grid gap-1 text-sm font-medium text-slate-700">Term<input name="term" value="${escapeHTML(store.settings.term || 'Current Term')}" oninput="updateGradeScoreLimit()" class="rounded-lg border p-2"></label>
             </div>
             <label class="grid gap-1 text-sm font-medium text-slate-700">Remark<textarea name="remark" rows="3" maxlength="1000" class="rounded-lg border p-2"></textarea></label>
             <button ${assignedClasses.length && students.length ? '' : 'disabled'} class="justify-self-end rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50">Save grade</button>
@@ -68,6 +147,41 @@ function renderGradeEntry() {
         </form>
         <p class="text-sm text-slate-500">${store.grades.length} grade records are currently available to your account.</p>
     </div>`;
+}
+
+function updateGradeScoreLimit(resetScore = false) {
+    const form = document.getElementById('gradeEntryForm');
+    if (!form) return;
+    const assessmentType = form.elements.assessmentType.value;
+    const testWeight = form.elements.testWeight;
+    const subject = String(form.elements.subject.value || '').trim().toLowerCase();
+    const term = String(form.elements.term.value || '').trim().toLowerCase();
+    const studentId = form.elements.studentId.value;
+    const academicYear = String(store.settings.academicYear || '').trim();
+    const oppositeType = assessmentType === 'Test' ? 'Exam' : 'Test';
+    const pairedGrade = subject && term && studentId
+        ? store.grades.find(grade =>
+            grade.studentId === studentId &&
+            String(grade.subject || '').trim().toLowerCase() === subject &&
+            String(grade.term || '').trim().toLowerCase() === term &&
+            String(grade.academicYear || '') === academicYear &&
+            grade.assessmentType === oppositeType
+        )
+        : null;
+    if (pairedGrade) testWeight.value = String(Number(pairedGrade.testWeight) === 30 ? 30 : 40);
+    testWeight.disabled = Boolean(pairedGrade);
+
+    const selectedTestWeight = Number(testWeight.value);
+    const examWeight = 100 - selectedTestWeight;
+    const maximum = assessmentType === 'Test' ? selectedTestWeight : examWeight;
+    const score = form.elements.score;
+    if (resetScore) score.value = '';
+    score.max = String(maximum);
+    document.getElementById('gradeScoreMaximum').textContent = `${maximum}%`;
+    document.getElementById('gradeExamWeight').textContent = `${examWeight}%`;
+    document.getElementById('gradeScoreHelp').textContent = pairedGrade
+        ? `Using the existing ${selectedTestWeight}% CA and ${examWeight}% exam split for this subject and term.`
+        : `Enter the points earned, up to ${maximum}%.`;
 }
 
 function updateGradeStudentOptions(className) {
@@ -78,17 +192,38 @@ function updateGradeStudentOptions(className) {
     select.disabled = students.length === 0;
     const submit = select.form?.querySelector('button[type="submit"], button:not([type])');
     if (submit) submit.disabled = students.length === 0;
+    updateGradeScoreLimit();
 }
 
 async function recordGrade(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const assessmentType = String(values.get('assessmentType') || '');
+    const testWeight = Number(document.getElementById('gradeTestWeight').value);
+    const rawScore = String(values.get('score') || '').trim();
+    const score = rawScore ? Number(rawScore) : NaN;
+    if (!['Test', 'Exam'].includes(assessmentType)) {
+        showToast('Choose Test / CA or Exam before saving the grade.', 'error');
+        return;
+    }
+    if (![30, 40].includes(testWeight)) {
+        showToast('Choose a test / CA weighting of 30% or 40%.', 'error');
+        return;
+    }
+    const maximumScore = assessmentType === 'Test' ? testWeight : 100 - testWeight;
+    if (!Number.isFinite(score) || score < 0 || score > maximumScore) {
+        showToast(`Enter a ${assessmentType === 'Test' ? 'test / CA' : 'exam'} score from 0 to ${maximumScore}%.`, 'error');
+        return;
+    }
     const payload = {
         studentId: String(values.get('studentId') || ''),
         subject: String(values.get('subject') || '').trim(),
         assessment: String(values.get('assessment') || '').trim(),
-        score: Number(values.get('score')),
+        assessmentType,
+        testWeight,
+        score,
         term: String(values.get('term') || '').trim(),
+        academicYear: String(store.settings.academicYear || '').trim(),
         remark: String(values.get('remark') || '').trim()
     };
     try {

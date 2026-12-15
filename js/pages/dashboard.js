@@ -344,8 +344,11 @@ function renderDashboard() {
     // Student overview: assignments, grades, and the weekly timetable.
     } else if (role === 'student') {
         const student = getCurrentStudent();
-        const grades = store.grades.filter(grade => grade.studentId === student?.id);
-        const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+        const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student?.id));
+        const completedGrades = grades.filter(grade => grade.score !== null);
+        const average = completedGrades.length
+            ? Math.round(completedGrades.reduce((sum, grade) => sum + grade.score, 0) / completedGrades.length)
+            : null;
         return `
         <div class="space-y-6">
             <div>
@@ -354,15 +357,18 @@ function renderDashboard() {
             </div>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <button onclick="navigateTo('studentAssignments')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-tasks text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">My Assignments</h2><p class="mt-1 text-sm text-slate-500">${store.assignments.length} available</p></button>
-                <button onclick="navigateTo('grades')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-chart-line text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">My Grades</h2><p class="mt-1 text-sm text-slate-500">${average}% average · ${grades.length} subjects</p></button>
+                <button onclick="navigateTo('grades')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-chart-line text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">My Grades</h2><p class="mt-1 text-sm text-slate-500">${average === null ? 'No completed results' : `${average}% average`} · ${grades.length} subjects</p></button>
                 <button onclick="navigateTo('timetable')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-calendar-alt text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">Timetable</h2><p class="mt-1 text-sm text-slate-500">Review this week’s lessons</p></button>
             </div>
         </div>`;
     // Parent overview: child profile, performance, fees, and teacher contact.
     } else {
         const student = getCurrentStudent();
-        const grades = store.grades.filter(grade => grade.studentId === student?.id);
-        const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+        const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student?.id));
+        const completedGrades = grades.filter(grade => grade.score !== null);
+        const average = completedGrades.length
+            ? Math.round(completedGrades.reduce((sum, grade) => sum + grade.score, 0) / completedGrades.length)
+            : null;
         const outstanding = store.fees.filter(fee => fee.studentId === student?.id).reduce((sum, fee) => sum + Math.max(0, fee.amount - fee.paid), 0);
         return `
         <div class="space-y-6">
@@ -372,7 +378,7 @@ function renderDashboard() {
             </div>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <button onclick="navigateTo('childProfile')" class="rounded-xl border border-slate-100 bg-white p-5 text-left shadow-sm hover:border-primary-200"><i class="fas fa-user-graduate text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">${student.name}</h2><p class="mt-1 text-sm text-slate-500">${studentClassName(student)} · View child profile</p></button>
-                <button onclick="navigateTo('academicPerformance')" class="rounded-xl border border-slate-100 bg-white p-5 text-left shadow-sm hover:border-primary-200"><i class="fas fa-chart-line text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">Academic Performance</h2><p class="mt-1 text-sm text-slate-500">${average}% average across ${grades.length} subjects</p></button>
+                <button onclick="navigateTo('academicPerformance')" class="rounded-xl border border-slate-100 bg-white p-5 text-left shadow-sm hover:border-primary-200"><i class="fas fa-chart-line text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">Academic Performance</h2><p class="mt-1 text-sm text-slate-500">${average === null ? 'No completed results' : `${average}% average`} across ${grades.length} subjects</p></button>
                 <button onclick="navigateTo('fees')" class="rounded-xl border border-slate-100 bg-white p-5 text-left shadow-sm hover:border-primary-200"><i class="fas fa-receipt text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">Fees & Payments</h2><p class="mt-1 text-sm text-slate-500">${formatNaira(outstanding)} outstanding</p></button>
             </div>
             <button onclick="navigateTo('teacherMessages')" class="w-full rounded-xl border border-slate-100 bg-white p-5 text-left text-sm text-primary-700 shadow-sm hover:border-primary-200"><i class="fas fa-comments mr-2"></i>Contact your child’s teacher</button>

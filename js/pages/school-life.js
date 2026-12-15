@@ -413,23 +413,42 @@ async function saveSchoolSettings(event) {
 function renderChildProfile() {
     const student = getCurrentStudent();
     if (!student) return '<p class="rounded-xl bg-white p-6 text-slate-500">No linked child profile is available.</p>';
-    const grades = store.grades.filter(grade => grade.studentId === student.id);
-    const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+    const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student.id));
+    const completedGrades = grades.filter(grade => grade.score !== null);
+    const average = completedGrades.length
+        ? Math.round(completedGrades.reduce((sum, grade) => sum + grade.score, 0) / completedGrades.length)
+        : null;
     const feeBalance = store.fees.filter(fee => fee.studentId === student.id).reduce((sum, fee) => sum + Math.max(0, fee.amount - fee.paid), 0);
     return `<div class="space-y-6"><div><h1 class="text-2xl font-bold text-slate-800">Child Profile</h1><p class="text-slate-500">Student information and current school summary.</p></div>
         <section class="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm"><div class="bg-gradient-to-r from-primary-700 to-primary-900 p-6 text-white"><div class="flex items-center gap-4"><img src="https://ui-avatars.com/api/?name=${encodeURIComponent(student.name)}&background=16a34a&color=fff&size=80" alt="" class="h-16 w-16 rounded-full border-2 border-white/50"><div><h2 class="text-2xl font-bold">${escapeHTML(student.name)}</h2><p class="text-white/80">${escapeHTML(studentClassName(student))} · ${escapeHTML(student.id)}</p></div></div></div>
-        <div class="grid grid-cols-1 gap-6 p-6 md:grid-cols-2"><div><h3 class="mb-3 font-semibold text-slate-800">Student details</h3><dl class="space-y-2 text-sm"><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Email</dt><dd>${escapeHTML(student.email || 'Not provided')}</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Parent / guardian</dt><dd>${escapeHTML(student.parent || 'Not provided')}</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Status</dt><dd>${escapeHTML(student.status || 'Active')}</dd></div></dl></div><div><h3 class="mb-3 font-semibold text-slate-800">Term summary</h3><dl class="space-y-2 text-sm"><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Attendance</dt><dd class="font-semibold text-primary-700">${Number(student.attendance || 0)}%</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Average score</dt><dd>${average}%</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Fees outstanding</dt><dd>${formatNaira(feeBalance)}</dd></div></dl></div></div></section>
+        <div class="grid grid-cols-1 gap-6 p-6 md:grid-cols-2"><div><h3 class="mb-3 font-semibold text-slate-800">Student details</h3><dl class="space-y-2 text-sm"><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Email</dt><dd>${escapeHTML(student.email || 'Not provided')}</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Parent / guardian</dt><dd>${escapeHTML(student.parent || 'Not provided')}</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Status</dt><dd>${escapeHTML(student.status || 'Active')}</dd></div></dl></div><div><h3 class="mb-3 font-semibold text-slate-800">Term summary</h3><dl class="space-y-2 text-sm"><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Attendance</dt><dd class="font-semibold text-primary-700">${Number(student.attendance || 0)}%</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Average score</dt><dd>${average === null ? 'Not available' : `${average}%`}</dd></div><div class="flex justify-between border-b py-2"><dt class="text-slate-500">Fees outstanding</dt><dd>${formatNaira(feeBalance)}</dd></div></dl></div></div></section>
     </div>`;
 }
 
 function renderAcademicPerformance() {
     const student = getCurrentStudent();
     if (!student) return '<p class="rounded-xl bg-white p-6 text-slate-500">No linked student record was found.</p>';
-    const grades = store.grades.filter(grade => grade.studentId === student.id);
-    const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+    const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student.id));
+    const completedGrades = grades.filter(grade => grade.score !== null);
+    const average = completedGrades.length
+        ? Math.round(completedGrades.reduce((sum, grade) => sum + grade.score, 0) / completedGrades.length)
+        : null;
     return `<div class="space-y-6"><div><h1 class="text-2xl font-bold text-slate-800">Academic Performance</h1><p class="text-slate-500">Subject results and progress for ${escapeHTML(student.name)}.</p></div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${average}%</p><p class="text-sm text-slate-500">Average score</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${grades.filter(grade => gradeLetter(Number(grade.score)) === 'A').length}</p><p class="text-sm text-slate-500">A grades</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-slate-700">${grades.length}</p><p class="text-sm text-slate-500">Subjects recorded</p></div></div>
-        <div class="space-y-3 rounded-xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="font-semibold text-slate-800">Subject breakdown</h2>${grades.map(grade => `<div><div class="mb-1 flex justify-between text-sm"><span>${escapeHTML(grade.subject)}</span><strong class="text-primary-700">${Number(grade.score)}% · ${gradeLetter(Number(grade.score))}</strong></div><div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-primary-600" style="width:${Math.max(0, Math.min(100, Number(grade.score)))}%"></div></div></div>`).join('') || '<p class="text-sm text-slate-500">No marks have been entered yet.</p>'}</div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3"><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${average === null ? '—' : `${average}%`}</p><p class="text-sm text-slate-500">Average score</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-primary-700">${completedGrades.filter(grade => gradeLetter(grade.score) === 'A').length}</p><p class="text-sm text-slate-500">A grades</p></div><div class="rounded-xl border border-slate-100 bg-white p-5 text-center"><p class="text-3xl font-bold text-slate-700">${grades.length}</p><p class="text-sm text-slate-500">Subjects recorded</p></div></div>
+        <div class="space-y-3 rounded-xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="font-semibold text-slate-800">Subject breakdown</h2>${grades.map(grade => {
+            const componentScores = grade.componentType === 'components'
+                ? `CA / Test ${formatGradeComponentScore(grade.testScore, grade.testMaximum)} · Exam ${formatGradeComponentScore(grade.examScore, grade.examMaximum)}`
+                : 'Legacy grade';
+            const pendingComponents = [
+                grade.testScore === null ? 'CA / Test' : '',
+                grade.examScore === null ? 'exam' : ''
+            ].filter(Boolean);
+            const result = grade.score === null
+                ? `Awaiting ${pendingComponents.join(' and ')}`
+                : `${formatGradeScore(grade.score)}% · ${gradeLetter(grade.score)}`;
+            const progress = grade.score === null ? 0 : Math.max(0, Math.min(100, grade.score));
+            return `<div><div class="mb-1 flex flex-wrap justify-between gap-1 text-sm"><span>${escapeHTML(grade.subject)} <span class="text-xs text-slate-500">${componentScores}</span></span><strong class="text-primary-700">${result}</strong></div><div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-primary-600" style="width:${progress}%"></div></div></div>`;
+        }).join('') || '<p class="text-sm text-slate-500">No marks have been entered yet.</p>'}</div>
     </div>`;
 }
 

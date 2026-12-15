@@ -37,8 +37,20 @@ function downloadSchoolReport(reportType) {
         },
         grades: {
             filename: 'bloomEd-grades.csv',
-            headers: ['Student ID', 'Student', 'Subject', 'Score', 'Grade', 'Term'],
-            rows: store.grades.map(grade => [grade.studentId, store.students.find(student => student.id === grade.studentId)?.name || '', grade.subject, grade.score, gradeLetter(Number(grade.score)), grade.term])
+            headers: ['Student ID', 'Student', 'Subject', 'CA / Test score', 'CA / Test maximum', 'Exam score', 'Exam maximum', 'Score', 'Grade', 'Term', 'Academic year'],
+            rows: buildGradeResultRows(store.grades).map(grade => [
+                grade.studentId,
+                store.students.find(student => student.id === grade.studentId)?.name || '',
+                grade.subject,
+                grade.testScore ?? '',
+                grade.testMaximum ?? '',
+                grade.examScore ?? '',
+                grade.examMaximum ?? '',
+                grade.score ?? '',
+                grade.score === null ? '' : gradeLetter(grade.score),
+                grade.term,
+                grade.academicYear
+            ])
         },
         fees: {
             filename: 'bloomEd-fees.csv',
