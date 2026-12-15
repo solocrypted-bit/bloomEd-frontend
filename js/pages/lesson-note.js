@@ -309,7 +309,7 @@ function renderWriteLessonNote() {
                     <div class="lesson-note-ruler-top" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
                     <div class="lesson-note-page-row">
                         <div class="lesson-note-ruler-left" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span></div>
-                        <div id="lessonNoteEditor" contenteditable="true" role="textbox" aria-label="Lesson plan document" aria-multiline="true" oninput="clearLessonNotePlaceholder(event); preserveLessonNoteSelection(); scheduleLessonNotePagination()" onpaste="handleLessonNotePaste(event)" onkeydown="handleLessonNoteEditorKeydown(event)" onmouseover="handleLessonNoteEditorHover(event)" onmouseleave="scheduleLessonNoteHoverHide()" onfocusin="handleLessonNoteEditorHover(event)" onmousedown="if (event.target.closest('table, svg[data-lesson-shape]')) { beginLessonNoteMove(event); }" onmousemove="if (lessonNoteMoveMode) moveLessonNoteTarget(event);" onmouseup="finishLessonNoteMove()" class="lesson-note-editor text-[15px] leading-7 text-slate-800 outline-none focus:outline-none"><div class="lesson-note-page-content" data-placeholder="Start writing your lesson plan here...">${documentHeader}${body || lessonNoteEditablePlaceholderHtml()}</div></div>
+                        <div id="lessonNoteEditor" contenteditable="true" role="textbox" aria-label="Lesson plan document" aria-multiline="true" oninput="clearLessonNoteEmptyMarker(event); preserveLessonNoteSelection(); scheduleLessonNotePagination()" onpaste="handleLessonNotePaste(event)" onkeydown="handleLessonNoteEditorKeydown(event)" onmouseover="handleLessonNoteEditorHover(event)" onmouseleave="scheduleLessonNoteHoverHide()" onfocusin="handleLessonNoteEditorHover(event)" onmousedown="if (event.target.closest('table, svg[data-lesson-shape]')) { beginLessonNoteMove(event); }" onmousemove="if (lessonNoteMoveMode) moveLessonNoteTarget(event);" onmouseup="finishLessonNoteMove()" class="lesson-note-editor text-[15px] leading-7 text-slate-800 outline-none focus:outline-none"><div class="lesson-note-page-content">${documentHeader}${body || lessonNoteEditableEmptyParagraphHtml()}</div></div>
                     </div>
                 </div>
             </div>
@@ -392,7 +392,6 @@ function renderWriteLessonNote() {
             .lesson-note-page-content { box-sizing: border-box; width: 816px; height: 1056px; overflow: visible; margin-bottom: 24px; padding: 96px; border: 1px solid #e2e8f0; background: white; box-shadow: 0 2px 8px rgb(15 23 42 / .14); }
             .lesson-note-page-content + .lesson-note-page-content { margin-top: 0; }
             .lesson-note-document-header { user-select: none; }
-            .lesson-note-page-content > p[data-lesson-note-placeholder="true"]::before { color: #94a3b8; content: attr(data-placeholder); pointer-events: none; }
             .lesson-note-page-content h1 { margin: 1.25rem 0 .75rem; font-size: 1.75rem; font-weight: 700; line-height: 1.25; }
             .lesson-note-page-content h2 { margin: 1.1rem 0 .45rem; font-size: 1.2rem; font-weight: 700; line-height: 1.4; }
             .lesson-note-page-content h3 { margin: 1rem 0 .4rem; font-size: 1.05rem; font-weight: 700; }
@@ -424,8 +423,8 @@ function lessonNoteDocumentHeaderHtml() {
     </div>`;
 }
 
-function lessonNoteEditablePlaceholderHtml(text = 'Start writing your lesson plan here...') {
-    return `<p data-lesson-note-placeholder="true" data-placeholder="${escapeLessonNoteHtml(text)}"><br></p>`;
+function lessonNoteEditableEmptyParagraphHtml() {
+    return '<p data-lesson-note-empty="true"><br></p>';
 }
 
 // ===================== EDITING, SAVE, AND PRINT ACTIONS =====================
@@ -466,7 +465,7 @@ function handleLessonNotePaste(event) {
     scheduleLessonNotePagination();
 }
 
-function clearLessonNotePlaceholder(event) {
+function clearLessonNoteEmptyMarker(event) {
     const selectionNode = window.getSelection()?.anchorNode;
     const selectionElement = selectionNode?.nodeType === Node.ELEMENT_NODE
         ? selectionNode
@@ -475,14 +474,8 @@ function clearLessonNotePlaceholder(event) {
         event.target?.closest?.('.lesson-note-page-content');
     if (!page) return;
 
-    const hasContent = Array.from(page.children).some(child =>
-        !child.matches('[data-lesson-note-header="true"], [data-lesson-note-placeholder="true"]') &&
-        (child.textContent.trim() || child.querySelector('img, svg, table'))
-    );
-    page.querySelectorAll('p[data-lesson-note-placeholder="true"]').forEach(placeholder => {
-        if (!placeholder.textContent.trim() && !hasContent) return;
-        placeholder.removeAttribute('data-lesson-note-placeholder');
-        placeholder.removeAttribute('data-placeholder');
+    page.querySelectorAll('p[data-lesson-note-empty="true"]').forEach(paragraph => {
+        if (paragraph.textContent.trim()) paragraph.removeAttribute('data-lesson-note-empty');
     });
 }
 
@@ -884,6 +877,15 @@ function handleLessonNoteEditorKeydown(event) {
         const anchor = selection.anchorNode;
         const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
         const paragraph = anchorElement?.closest('p');
+        if (paragraph?.previousElementSibling?.matches('[data-lesson-note-header="true"]')) {
+            const caretPrefix = document.createRange();
+            caretPrefix.selectNodeContents(paragraph);
+            caretPrefix.setEnd(selection.anchorNode, selection.anchorOffset);
+            if (!caretPrefix.toString()) {
+                event.preventDefault();
+                return;
+            }
+        }
         let previousHeading = paragraph?.previousElementSibling;
         let previousHeadingPage = null;
         if (!previousHeading && paragraph?.parentElement?.classList.contains('lesson-note-page-content')) {
@@ -970,7 +972,7 @@ function getLessonNoteDraft() {
         ? pages.map(page => {
             const content = page.cloneNode(true);
             content.querySelector('[data-lesson-note-header="true"]')?.remove();
-            content.querySelectorAll('p[data-lesson-note-placeholder="true"]').forEach(placeholder => placeholder.remove());
+            content.querySelectorAll('p[data-lesson-note-empty="true"]').forEach(paragraph => paragraph.remove());
             serializeLessonNoteMath(content);
             return content.innerHTML;
         }).join('')
@@ -1374,7 +1376,7 @@ function replaceLessonNoteBody(html) {
     const editor = document.getElementById('lessonNoteEditor');
     if (!editor) throw new Error('The lesson-plan editor is not available.');
     const safeHtml = sanitizeLessonNoteHtml(html);
-    editor.innerHTML = `<div class="lesson-note-page-content" data-placeholder="Start writing your lesson plan here...">${lessonNoteDocumentHeaderHtml()}${safeHtml || lessonNoteEditablePlaceholderHtml()}</div>`;
+    editor.innerHTML = `<div class="lesson-note-page-content">${lessonNoteDocumentHeaderHtml()}${safeHtml || lessonNoteEditableEmptyParagraphHtml()}</div>`;
     lessonNoteSelection = null;
     scheduleLessonNotePagination();
 }
