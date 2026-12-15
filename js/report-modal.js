@@ -12,23 +12,83 @@ function openReportCardModal(sectionKey = 'primary') {
     document.getElementById('reportCardModal').classList.remove('hidden');
 }
 
+function reportCardTermKey(term) {
+    return String(term || '').trim().toLowerCase();
+}
+
+function getReportCardAttendance(student, term) {
+    const termKey = reportCardTermKey(term);
+    const className = String(studentClassName(student) || '').trim().toLowerCase();
+    const records = Object.values(store.dailyAttendance || {}).flat().filter(record =>
+        record.date &&
+        (!termKey || !record.term || reportCardTermKey(record.term) === termKey)
+    );
+    const classRecords = records.filter(record =>
+        className && String(record.className || '').trim().toLowerCase() === className
+    );
+    const studentRecords = records.filter(record =>
+        record.studentId === student.id && typeof record.present === 'boolean'
+    );
+    const schoolDates = new Set(classRecords.map(record => record.date));
+    if (!schoolDates.size) {
+        studentRecords.forEach(record => schoolDates.add(record.date));
+    }
+    const presentDates = new Set(studentRecords
+        .filter(record => record.present && schoolDates.has(record.date))
+        .map(record => record.date));
+    const schoolDays = schoolDates.size;
+    return {
+        schoolDays,
+        presentDays: presentDates.size,
+        attendancePercentage: schoolDays ? Math.round(presentDates.size / schoolDays * 100) : null,
+        weeksOpened: schoolDays / 5
+    };
+}
+
+function reportCardGradeRemark(score) {
+    return {
+        A: 'Excellent',
+        B: 'Outstanding',
+        C: 'Good',
+        D: 'Pass',
+        F: 'Needs Improvement'
+    }[gradeLetter(score)];
+}
+
 function renderReportCard(studentId, sectionKey, canSelectStudent) {
     const student = store.students.find(item => item.id === studentId);
     if (!student) {
         showToast('The selected student record could not be found.', 'error');
         return;
     }
-    const grades = store.grades.filter(grade => grade.studentId === student.id);
+    const studentGrades = store.grades.filter(grade => grade.studentId === student.id);
+    const configuredTerm = String(store.settings.term || '').trim();
+    const gradeTerms = [...new Set(studentGrades.map(grade => String(grade.term || '').trim()).filter(Boolean))];
+    const reportTerm = configuredTerm || (gradeTerms.length === 1 ? gradeTerms[0] : gradeTerms.length ? 'All Terms' : 'Current Term');
+    const termKey = reportTerm === 'All Terms' ? '' : reportCardTermKey(reportTerm);
+    const grades = studentGrades.filter(grade =>
+        !termKey || !String(grade.term || '').trim() || reportCardTermKey(grade.term) === termKey
+    );
     const average = grades.length ? Math.round(grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length) : 0;
+    const attendance = getReportCardAttendance(student, termKey);
+    const weeksOpened = Number.isInteger(attendance.weeksOpened)
+        ? String(attendance.weeksOpened)
+        : attendance.weeksOpened.toFixed(1);
     const sectionName = sectionKey === 'seniorSecondary' ? 'Senior Secondary' : 'Primary Section';
     const schoolName = String(store.settings.schoolName || '').trim() || 'School';
     document.getElementById('reportCardContent').innerHTML = `
         <div class="space-y-5">
             ${canSelectStudent ? `<label class="flex flex-wrap items-center gap-3 text-sm"><span class="font-medium text-slate-700">Student</span><select onchange="renderReportCard(this.value, '${sectionKey}', true)" class="rounded-lg border px-3 py-2">${store.students.map(item => `<option value="${escapeHTML(item.id)}" ${item.id === student.id ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}</select></label>` : ''}
-            <div class="border-b border-primary-200 pb-4 text-center"><p class="text-sm font-semibold uppercase tracking-widest text-primary-700">${escapeHTML(schoolName)}</p><h2 class="mt-2 text-xl font-bold text-slate-800">${sectionName} Academic Report</h2><p class="mt-1 text-sm text-slate-500">Academic year ${escapeHTML(store.settings.academicYear)}</p></div>
+            <div class="border-b border-primary-200 pb-4 text-center"><p class="text-sm font-semibold uppercase tracking-widest text-primary-700">${escapeHTML(schoolName)}</p><h2 class="mt-2 text-xl font-bold text-slate-800">${sectionName} Academic Report</h2><p class="mt-1 text-sm text-slate-500">Academic year ${escapeHTML(store.settings.academicYear)} · ${escapeHTML(reportTerm)}</p></div>
             <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2"><p><strong>Student:</strong> ${escapeHTML(student.name)}</p><p><strong>Student ID:</strong> ${escapeHTML(student.id)}</p><p><strong>Class:</strong> ${escapeHTML(studentClassName(student))}</p><p><strong>Parent / Guardian:</strong> ${escapeHTML(student.parent || 'Not provided')}</p></div>
-            <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left text-sm"><thead class="bg-primary-50 text-slate-700"><tr><th class="px-3 py-2">Subject</th><th class="px-3 py-2">Score</th><th class="px-3 py-2">Grade</th><th class="px-3 py-2">Term</th></tr></thead><tbody class="divide-y divide-slate-100">${grades.map(grade => `<tr><td class="px-3 py-2">${escapeHTML(grade.subject)}</td><td class="px-3 py-2">${Number(grade.score)}%</td><td class="px-3 py-2 font-semibold text-primary-700">${gradeLetter(Number(grade.score))}</td><td class="px-3 py-2">${escapeHTML(grade.term || 'Current term')}</td></tr>`).join('') || '<tr><td colspan="4" class="px-3 py-5 text-center text-slate-500">No grades recorded for this student.</td></tr>'}</tbody></table></div>
-            <div class="flex flex-wrap justify-between gap-3 rounded-lg bg-primary-50 p-4 text-sm"><span>Attendance: <strong>${Number(student.attendance || 0)}%</strong></span><span>Subjects: <strong>${grades.length}</strong></span><span>Average: <strong>${average}%</strong> (${gradeLetter(average)})</span></div>
+            <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left text-sm"><thead class="bg-primary-50 text-slate-700"><tr><th class="px-3 py-2">Subject</th><th class="px-3 py-2">Score</th><th class="px-3 py-2">Grade</th><th class="px-3 py-2">Remark</th></tr></thead><tbody class="divide-y divide-slate-100">${grades.map(grade => `<tr><td class="px-3 py-2">${escapeHTML(grade.subject)}</td><td class="px-3 py-2">${Number(grade.score)}%</td><td class="px-3 py-2 font-semibold text-primary-700">${gradeLetter(Number(grade.score))}</td><td class="px-3 py-2">${reportCardGradeRemark(Number(grade.score))}</td></tr>`).join('') || '<tr><td colspan="4" class="px-3 py-5 text-center text-slate-500">No grades recorded for this student.</td></tr>'}</tbody></table></div>
+            <div class="grid grid-cols-2 gap-3 rounded-lg bg-primary-50 p-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+                <span>Attendance: <strong>${attendance.attendancePercentage === null ? 'Not recorded' : `${attendance.attendancePercentage}%`}</strong><span class="mt-1 block text-xs text-slate-500">${attendance.presentDays}/${attendance.schoolDays} days present</span></span>
+                <span>School opened: <strong>${attendance.schoolDays} days</strong></span>
+                <span>Weeks opened: <strong>${weeksOpened}</strong></span>
+                <span>Subjects: <strong>${grades.length}</strong></span>
+                <span>Average: <strong>${average}%</strong> (${gradeLetter(average)})</span>
+            </div>
         </div>`;
 }
 
