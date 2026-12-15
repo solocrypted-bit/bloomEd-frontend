@@ -115,39 +115,36 @@ function renderSchools() {
         const displayedStatus = verificationExpired ? 'pending_expired' : school.status;
         const admins = school.admins || [];
         const adminsMarkup = admins.length
-            ? `<p class="py-2 text-sm font-semibold text-slate-700">${admins.length} administrator ${admins.length === 1 ? 'account' : 'accounts'}</p>`
+            ? `<div class="py-2">
+                <p class="text-sm font-semibold text-slate-700">${admins.length} administrator ${admins.length === 1 ? 'account' : 'accounts'}</p>
+                <div class="mt-1 space-y-1">
+                    ${admins.map((admin, index) => `<p class="text-xs text-slate-500">Administrator${admins.length > 1 ? ` ${index + 1}` : ''} ID: ${escapeHtml(admin.id)}</p>`).join('')}
+                </div>
+            </div>`
             : '<p class="py-2 text-xs text-amber-700">Waiting for administrator verification</p>';
         const administratorActions = admins.length
-            ? admins.map((admin, index) => {
+            ? admins.map(admin => {
                 const isActive = admin.status === 'active';
                 return `
-                    <div class="rounded-lg border border-slate-100 p-2">
-                        <p class="mb-1 px-2 text-xs font-semibold text-slate-500">Administrator account ${index + 1}</p>
-                        <div class="flex flex-col gap-1">
-                            <button type="button" class="focus-ring rounded-md px-2 py-1.5 text-left text-xs font-semibold ${isActive ? 'text-rose-700 hover:bg-rose-50' : 'text-emerald-700 hover:bg-emerald-50'}" data-action="toggle-admin" data-school-id="${escapeHtml(school.id)}" data-admin-id="${escapeHtml(admin.id)}" data-next-status="${isActive ? 'inactive' : 'active'}">${isActive ? 'Deactivate administrator' : 'Activate administrator'}</button>
-                            <button type="button" class="focus-ring rounded-md px-2 py-1.5 text-left text-xs font-semibold text-primary-700 transition hover:bg-primary-50" data-action="reset-password" data-school-id="${escapeHtml(school.id)}" data-admin-id="${escapeHtml(admin.id)}">Reset password</button>
-                        </div>
-                    </div>`;
+                    <button type="button" class="focus-ring w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-slate-700 transition-all duration-150 ease-out hover:translate-x-0.5 hover:bg-slate-100 hover:shadow-sm" data-action="toggle-admin" data-school-id="${escapeHtml(school.id)}" data-admin-id="${escapeHtml(admin.id)}" data-next-status="${isActive ? 'inactive' : 'active'}">${isActive ? 'Deactivate administrator' : 'Activate administrator'}</button>
+                    <button type="button" class="focus-ring w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-slate-700 transition-all duration-150 ease-out hover:translate-x-0.5 hover:bg-slate-100 hover:shadow-sm" data-action="reset-password" data-school-id="${escapeHtml(school.id)}" data-admin-id="${escapeHtml(admin.id)}">Reset password</button>`;
             }).join('')
             : '<p class="px-2 py-1 text-xs text-slate-500">No administrator accounts are available yet.</p>';
         const schoolAction = `
             <div class="flex flex-col items-start">
-                <button type="button" class="focus-ring flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-xl font-bold text-slate-600 transition hover:bg-slate-50" data-action="toggle-management-menu" aria-label="More management options for ${escapeHtml(school.schoolName)}" aria-expanded="false" title="More options">
+                <button type="button" class="focus-ring flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-xl font-bold text-slate-600 transition-all duration-150 ease-out hover:scale-105 hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700 hover:shadow-sm" data-action="toggle-management-menu" aria-label="More management options for ${escapeHtml(school.schoolName)}" aria-expanded="false" title="More options">
                     <span aria-hidden="true">&#8942;</span>
                 </button>
-                <div data-management-menu class="mt-2 hidden max-h-72 min-w-[220px] flex-col gap-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                    <div class="flex flex-col gap-1">
+                <div data-management-menu class="mt-2 hidden max-h-72 min-w-[220px] flex-col gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                    <div class="flex flex-col">
                         <p class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">School</p>
                         ${school.status === 'pending_email_verification'
                             ? '<span class="px-2 py-1 text-xs text-slate-400">Available after verification</span>'
-                            : `<button type="button" class="focus-ring rounded-md px-2 py-1.5 text-left text-xs font-semibold text-primary-700 transition hover:bg-primary-50" data-action="recover-teacher" data-school-id="${escapeHtml(school.id)}" data-school-name="${escapeHtml(school.schoolName)}">Recover teacher</button>
-                        <button type="button" class="focus-ring rounded-md px-2 py-1.5 text-left text-xs font-semibold ${school.status === 'active' ? 'text-rose-700 hover:bg-rose-50' : 'text-emerald-700 hover:bg-emerald-50'}" data-action="toggle-school" data-school-id="${escapeHtml(school.id)}" data-next-status="${school.status === 'active' ? 'suspended' : 'active'}">${school.status === 'active' ? 'Suspend school' : 'Activate school'}</button>`}
-                        <button type="button" class="focus-ring rounded-md px-2 py-1.5 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50" data-action="delete-school" data-school-id="${escapeHtml(school.id)}" data-school-name="${escapeHtml(school.schoolName)}">Delete school</button>
+                            : `<button type="button" class="focus-ring w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-slate-700 transition-all duration-150 ease-out hover:translate-x-0.5 hover:bg-slate-100 hover:shadow-sm" data-action="recover-teacher" data-school-id="${escapeHtml(school.id)}" data-school-name="${escapeHtml(school.schoolName)}">Recover teacher</button>
+                        <button type="button" class="focus-ring w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-slate-700 transition-all duration-150 ease-out hover:translate-x-0.5 hover:bg-slate-100 hover:shadow-sm" data-action="toggle-school" data-school-id="${escapeHtml(school.id)}" data-next-status="${school.status === 'active' ? 'suspended' : 'active'}">${school.status === 'active' ? 'Suspend school' : 'Activate school'}</button>`}
+                        <button type="button" class="focus-ring w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-slate-700 transition-all duration-150 ease-out hover:translate-x-0.5 hover:bg-slate-100 hover:shadow-sm" data-action="delete-school" data-school-id="${escapeHtml(school.id)}" data-school-name="${escapeHtml(school.schoolName)}">Delete school</button>
                     </div>
-                    <div class="border-t border-slate-100 pt-2">
-                        <p class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Administrators</p>
-                        <div class="flex flex-col gap-2">${administratorActions}</div>
-                    </div>
+                    <div class="flex flex-col">${administratorActions}</div>
                 </div>
             </div>`;
         return `

@@ -15,7 +15,9 @@ let lessonNoteEditingPlanId = null;
 function recordLessonNoteUndoState() {
     const editor = document.getElementById('lessonNoteEditor');
     if (!editor) return;
-    const current = sanitizeLessonNoteHtml(editor.innerHTML);
+    const snapshot = editor.cloneNode(true);
+    snapshot.querySelector('[data-lesson-note-header="true"]')?.remove();
+    const current = snapshot.innerHTML;
     if (lessonNoteUndoStack.length && lessonNoteUndoStack[0] === current) return;
     lessonNoteUndoStack.unshift(current);
     if (lessonNoteUndoStack.length > 2) lessonNoteUndoStack.pop();
@@ -29,7 +31,12 @@ function undoLessonNoteAction() {
     }
     const previous = lessonNoteUndoStack.shift();
     editor.innerHTML = previous || '';
+    const firstPage = editor.firstElementChild;
+    if (firstPage?.classList.contains('lesson-note-page-content')) {
+        firstPage.insertAdjacentHTML('afterbegin', lessonNoteDocumentHeaderHtml());
+    }
     preserveLessonNoteSelection();
+    scheduleLessonNotePagination();
     showToast('Last action undone.', 'success');
 }
 
@@ -194,6 +201,7 @@ function renderWriteLessonNote() {
     const saveModalTitle = editingPlan ? 'Update lesson plan' : 'Save lesson plan';
     const saveModalLabel = editingPlan ? 'Update lesson plan' : 'Save lesson note';
     requestAnimationFrame(paginateLessonNoteEditor);
+    const documentHeader = lessonNoteDocumentHeaderHtml();
 
     return `
     <div class="space-y-5">
@@ -278,14 +286,14 @@ function renderWriteLessonNote() {
                 <button type="button" onclick="beginLessonNoteMove({ target: activeLessonNoteShape || activeLessonNoteTableCell?.closest('table') || document.querySelector('#lessonNoteEditor table') })" class="lesson-note-tool" title="Move selected object" aria-label="Move object"><i class="fas fa-arrows-up-down-left-right"></i> Move</button>
             </div>
 
-            <div class="overflow-auto bg-slate-100 p-4 sm:p-8">
-                <article class="mx-auto min-h-[850px] w-full max-w-[816px] bg-white px-8 py-10 shadow-md sm:px-16 sm:py-14" aria-label="Lesson plan sheet">
-                    <div class="mb-8 border-b-2 border-primary-600 pb-5 text-center">
-                        <p class="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-primary-700">${escapeLessonNoteHtml(store.settings.schoolName || 'bloomEd School')}</p>
-                        <h2 class="text-xl font-bold uppercase tracking-wide text-slate-800">Lesson Plan</h2>
+            <div class="overflow-auto bg-slate-200 p-4 sm:p-8">
+                <div class="lesson-note-document-stage">
+                    <div class="lesson-note-ruler-top" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+                    <div class="lesson-note-page-row">
+                        <div class="lesson-note-ruler-left" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span></div>
+                        <div id="lessonNoteEditor" contenteditable="true" role="textbox" aria-label="Lesson plan document" aria-multiline="true" oninput="preserveLessonNoteSelection(); scheduleLessonNotePagination()" onpaste="handleLessonNotePaste(event)" onkeydown="handleLessonNoteEditorKeydown(event)" onmouseover="handleLessonNoteEditorHover(event)" onmouseleave="scheduleLessonNoteHoverHide()" onfocusin="handleLessonNoteEditorHover(event)" onmousedown="if (event.target.closest('table, svg[data-lesson-shape]')) { beginLessonNoteMove(event); }" onmousemove="if (lessonNoteMoveMode) moveLessonNoteTarget(event);" onmouseup="finishLessonNoteMove()" class="lesson-note-editor text-[15px] leading-7 text-slate-800 outline-none focus:outline-none"><div class="lesson-note-page-content" data-placeholder="Start writing your lesson plan here...">${documentHeader}${body}</div></div>
                     </div>
-                    <div id="lessonNoteEditor" contenteditable="true" role="textbox" aria-label="Lesson plan document" aria-multiline="true" oninput="scheduleLessonNotePagination()" onkeydown="handleLessonNoteEditorKeydown(event)" onmouseover="handleLessonNoteEditorHover(event)" onmouseleave="scheduleLessonNoteHoverHide()" onfocusin="handleLessonNoteEditorHover(event)" onmousedown="if (event.target.closest('table, svg[data-lesson-shape]')) { beginLessonNoteMove(event); }" onmousemove="if (lessonNoteMoveMode) moveLessonNoteTarget(event);" onmouseup="finishLessonNoteMove()" class="lesson-note-editor text-[15px] leading-7 text-slate-800 outline-none focus:outline-none"><div class="lesson-note-page-content" data-placeholder="Start writing your lesson plan here...">${body}</div></div>
-                </article>
+                </div>
             </div>
         </section>
         <div id="lessonNoteObjectToolbar" class="lesson-note-object-toolbar fixed z-40 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg" role="toolbar" aria-label="Selected object tools" onmouseenter="pinLessonNoteToolbar()" onmouseleave="scheduleLessonNoteHoverHide()" onmousedown="preserveLessonNoteSelection()">
@@ -358,9 +366,15 @@ function renderWriteLessonNote() {
             .lesson-note-size-control { display: grid; grid-template-columns: 1fr auto; white-space: nowrap; }
             .lesson-note-size-control input { grid-column: 1 / -1; width: 100%; accent-color: #16a34a; }
             @media (prefers-reduced-motion: reduce) { .lesson-note-object-toolbar { transition-duration: .01ms; } }
-            .lesson-note-editor { min-height: 620px; }
-            .lesson-note-page-content { box-sizing: border-box; height: 620px; overflow: visible; }
-            .lesson-note-page-content + .lesson-note-page-content { margin-top: 48px; border-top: 1px dashed #cbd5e1; padding-top: 32px; }
+            .lesson-note-document-stage { width: max-content; margin: 0 auto; }
+            .lesson-note-ruler-top { box-sizing: border-box; display: flex; justify-content: space-around; width: 816px; height: 28px; margin-left: 32px; border: 1px solid #cbd5e1; border-bottom: 0; background-color: #f8fafc; background-image: repeating-linear-gradient(to right, transparent 0, transparent 7px, #cbd5e1 7px, #cbd5e1 8px); color: #64748b; font-size: 10px; line-height: 26px; }
+            .lesson-note-ruler-top span { width: 12.5%; padding-left: 4px; border-left: 1px solid #94a3b8; }
+            .lesson-note-page-row { display: flex; align-items: flex-start; gap: 8px; }
+            .lesson-note-ruler-left { box-sizing: border-box; display: flex; flex: 0 0 24px; flex-direction: column; justify-content: space-around; width: 24px; height: 1056px; border: 1px solid #cbd5e1; background-color: #f8fafc; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 7px, #cbd5e1 7px, #cbd5e1 8px); color: #64748b; font-size: 10px; text-align: center; }
+            .lesson-note-page-content { box-sizing: border-box; width: 816px; height: 1056px; overflow: visible; margin-bottom: 24px; padding: 96px; border: 1px solid #e2e8f0; background: white; box-shadow: 0 2px 8px rgb(15 23 42 / .14); }
+            .lesson-note-page-content + .lesson-note-page-content { margin-top: 0; }
+            .lesson-note-document-header { user-select: none; }
+            .lesson-note-document-header:only-child::after { display: block; margin-top: 1.5rem; color: #94a3b8; content: "Start writing your lesson plan here..."; font-size: 15px; font-weight: 400; letter-spacing: normal; text-align: left; }
             .lesson-note-page-content h1 { margin: 1.25rem 0 .75rem; font-size: 1.75rem; font-weight: 700; line-height: 1.25; }
             .lesson-note-page-content h2 { margin: 1.1rem 0 .45rem; font-size: 1.2rem; font-weight: 700; line-height: 1.4; }
             .lesson-note-page-content h3 { margin: 1rem 0 .4rem; font-size: 1.05rem; font-weight: 700; }
@@ -377,8 +391,15 @@ function renderWriteLessonNote() {
             .lesson-note-pdf-page { position: relative; margin: 0 auto 1.5rem; max-width: 100%; }
             .lesson-note-pdf-page > img { display: block; width: 100%; height: auto; }
             .lesson-note-pdf-overlay { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; padding: 8%; }
-            @media print { body * { visibility: hidden !important; } #lessonNoteEditor, #lessonNoteEditor *, article, article * { visibility: visible !important; } article { position: absolute; inset: 0; width: 100%; max-width: none; box-shadow: none; } .lesson-note-page-content + .lesson-note-page-content { break-before: page; page-break-before: always; margin-top: 0; border: 0; } }
+            @media print { body * { visibility: hidden !important; } #lessonNoteEditor, #lessonNoteEditor * { visibility: visible !important; } #lessonNoteEditor { position: absolute; inset: 0; width: 100%; } .lesson-note-page-content { break-after: page; page-break-after: always; width: 8.5in; height: 11in; margin: 0; border: 0; box-shadow: none; } .lesson-note-page-content + .lesson-note-page-content { break-before: page; page-break-before: always; } }
         </style>
+    </div>`;
+}
+
+function lessonNoteDocumentHeaderHtml() {
+    return `<div data-lesson-note-header="true" contenteditable="false" class="lesson-note-document-header mb-8 border-b-2 border-primary-600 pb-5 text-center">
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-primary-700">${escapeLessonNoteHtml(store.settings.schoolName || 'bloomEd School')}</p>
+        <h2 class="text-xl font-bold uppercase tracking-wide text-slate-800">Lesson Plan</h2>
     </div>`;
 }
 
@@ -395,6 +416,32 @@ function formatLessonNote(command, value) {
     }
     document.execCommand(command, false, value || null);
     preserveLessonNoteSelection();
+}
+
+function handleLessonNotePaste(event) {
+    const editor = document.getElementById('lessonNoteEditor');
+    const clipboard = event.clipboardData;
+    if (!editor || !clipboard) return;
+
+    const html = clipboard.getData('text/html');
+    const plainText = clipboard.getData('text/plain') ||
+        (html ? new DOMParser().parseFromString(html, 'text/html').body.innerText : '');
+    if (!plainText) return;
+
+    event.preventDefault();
+    const normalizedText = plainText.replace(/\r\n?/g, '\n').trim();
+    if (!normalizedText) return;
+    const paragraphs = normalizedText.split(/\n{2,}/)
+        .map(paragraph => paragraph.split('\n').map(escapeLessonNoteHtml).join('<br>'))
+        .filter(paragraph => paragraph.replace(/<br>/g, '').trim())
+        .map(paragraph => `<p>${paragraph}</p>`)
+        .join('');
+    if (!paragraphs) return;
+
+    recordLessonNoteUndoState();
+    insertLessonNoteHtml(paragraphs);
+    preserveLessonNoteSelection();
+    scheduleLessonNotePagination();
 }
 
 function scheduleLessonNotePagination() {
@@ -470,6 +517,10 @@ function splitLessonNoteBlock(block, page) {
 function paginateLessonNoteEditor() {
     const editor = document.getElementById('lessonNoteEditor');
     if (!editor) return;
+    const selection = window.getSelection();
+    const savedRange = selection?.rangeCount && editor.contains(selection.anchorNode)
+        ? selection.getRangeAt(0).cloneRange()
+        : null;
 
     let pages = Array.from(editor.children).filter(child => child.classList.contains('lesson-note-page-content'));
     if (!pages.length) {
@@ -530,8 +581,13 @@ function paginateLessonNoteEditor() {
                 pages.push(nextPage);
             }
 
-            const block = page.lastElementChild || page.lastChild;
-            if (page.childNodes.length === 1) {
+            const contentBlocks = Array.from(page.childNodes).filter(node =>
+                !(node.nodeType === Node.ELEMENT_NODE && node.matches('[data-lesson-note-header="true"]')) &&
+                !(node.nodeType === Node.TEXT_NODE && !node.textContent.trim())
+            );
+            const block = contentBlocks[contentBlocks.length - 1] || page.lastChild;
+            if (contentBlocks.length === 1 && block.nodeType === Node.ELEMENT_NODE &&
+                /^(P|H[1-6]|BLOCKQUOTE)$/.test(block.tagName)) {
                 const continuation = splitLessonNoteBlock(block, page);
                 if (!continuation) break;
                 nextPage.insertBefore(continuation, nextPage.firstChild);
@@ -544,11 +600,52 @@ function paginateLessonNoteEditor() {
     while (pages.length > 1 && !pages[pages.length - 1].hasChildNodes()) {
         pages.pop().remove();
     }
+
+    if (savedRange && editor.contains(savedRange.startContainer) && editor.contains(savedRange.endContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(savedRange);
+        preserveLessonNoteSelection();
+    }
 }
 
 function handleLessonNoteEditorKeydown(event) {
-    if (event.key !== 'Enter' || event.shiftKey) return;
     const selection = window.getSelection();
+    if (event.key === 'Backspace' && selection?.isCollapsed) {
+        const anchor = selection.anchorNode;
+        const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+        const paragraph = anchorElement?.closest('p');
+        let previousHeading = paragraph?.previousElementSibling;
+        let previousHeadingPage = null;
+        if (!previousHeading && paragraph?.parentElement?.classList.contains('lesson-note-page-content')) {
+            previousHeadingPage = paragraph.parentElement.previousElementSibling;
+            previousHeading = previousHeadingPage?.lastElementChild;
+        }
+        if (paragraph && /^H[1-6]$/.test(previousHeading?.tagName || '')) {
+            const caret = selection.getRangeAt(0);
+            const paragraphStart = document.createRange();
+            paragraphStart.selectNodeContents(paragraph);
+            paragraphStart.collapse(true);
+            if (caret.compareBoundaryPoints(Range.START_TO_START, paragraphStart) === 0) {
+                event.preventDefault();
+                recordLessonNoteUndoState();
+                const headingNodes = Array.from(previousHeading.childNodes);
+                const paragraphContent = paragraph.firstChild;
+                headingNodes.forEach(node => paragraph.insertBefore(node, paragraphContent));
+                previousHeading.remove();
+                if (previousHeadingPage && !previousHeadingPage.hasChildNodes()) previousHeadingPage.remove();
+                const mergedCaret = document.createRange();
+                mergedCaret.setStart(paragraph, headingNodes.length);
+                mergedCaret.collapse(true);
+                selection.removeAllRanges();
+                selection.addRange(mergedCaret);
+                preserveLessonNoteSelection();
+                scheduleLessonNotePagination();
+                return;
+            }
+        }
+    }
+
+    if (event.key !== 'Enter' || event.shiftKey) return;
     const anchor = selection?.anchorNode;
     const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
     const listItem = anchorElement?.closest('li');
@@ -599,7 +696,13 @@ function insertLessonNoteLink() {
 function getLessonNoteDraft() {
     const editor = document.getElementById('lessonNoteEditor');
     const pages = Array.from(editor.children).filter(child => child.classList.contains('lesson-note-page-content'));
-    const body = pages.length ? pages.map(page => page.innerHTML).join('') : editor.innerHTML;
+    const body = pages.length
+        ? pages.map(page => {
+            const content = page.cloneNode(true);
+            content.querySelector('[data-lesson-note-header="true"]')?.remove();
+            return content.innerHTML;
+        }).join('')
+        : editor.innerHTML;
     return {
         title: 'Lesson Plan',
         body: sanitizeLessonNoteHtml(body),
@@ -669,13 +772,18 @@ function insertLessonNoteHtml(html) {
     if (!editor) return;
     recordLessonNoteUndoState();
     editor.focus();
-    if (lessonNoteSelection && editor.contains(lessonNoteSelection.commonAncestorContainer)) {
+    const currentSelection = window.getSelection();
+    const currentRangeIsInEditor = currentSelection?.rangeCount &&
+        editor.contains(currentSelection.anchorNode);
+    if (!currentRangeIsInEditor && lessonNoteSelection &&
+        editor.contains(lessonNoteSelection.commonAncestorContainer)) {
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(lessonNoteSelection);
     }
     document.execCommand('insertHTML', false, sanitizeLessonNoteHtml(html));
     preserveLessonNoteSelection();
+    scheduleLessonNotePagination();
 }
 
 function showLessonNoteInsertDialog(mode) {
@@ -957,8 +1065,9 @@ function loadLessonNoteLibrary(name, source, globalName) {
 function replaceLessonNoteBody(html) {
     const editor = document.getElementById('lessonNoteEditor');
     if (!editor) throw new Error('The lesson-plan editor is not available.');
-    editor.innerHTML = sanitizeLessonNoteHtml(html);
+    editor.innerHTML = `<div class="lesson-note-page-content" data-placeholder="Start writing your lesson plan here...">${lessonNoteDocumentHeaderHtml()}${sanitizeLessonNoteHtml(html)}</div>`;
     lessonNoteSelection = null;
+    scheduleLessonNotePagination();
 }
 
 async function openLessonNoteFile(event) {
