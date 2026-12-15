@@ -877,14 +877,16 @@ function handleLessonNoteEditorKeydown(event) {
         const anchor = selection.anchorNode;
         const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
         const paragraph = anchorElement?.closest('p');
-        if (paragraph?.previousElementSibling?.matches('[data-lesson-note-header="true"]')) {
-            const caretPrefix = document.createRange();
+        const caretPrefix = paragraph ? document.createRange() : null;
+        if (caretPrefix) {
             caretPrefix.selectNodeContents(paragraph);
             caretPrefix.setEnd(selection.anchorNode, selection.anchorOffset);
-            if (!caretPrefix.toString()) {
-                event.preventDefault();
-                return;
-            }
+        }
+        const caretAtParagraphStart = Boolean(caretPrefix && !caretPrefix.toString());
+        if (caretAtParagraphStart &&
+            paragraph.previousElementSibling?.matches('[data-lesson-note-header="true"]')) {
+            event.preventDefault();
+            return;
         }
         let previousHeading = paragraph?.previousElementSibling;
         let previousHeadingPage = null;
@@ -892,28 +894,22 @@ function handleLessonNoteEditorKeydown(event) {
             previousHeadingPage = paragraph.parentElement.previousElementSibling;
             previousHeading = previousHeadingPage?.lastElementChild;
         }
-        if (paragraph && /^H[1-6]$/.test(previousHeading?.tagName || '')) {
-            const caret = selection.getRangeAt(0);
-            const paragraphStart = document.createRange();
-            paragraphStart.selectNodeContents(paragraph);
-            paragraphStart.collapse(true);
-            if (caret.compareBoundaryPoints(Range.START_TO_START, paragraphStart) === 0) {
-                event.preventDefault();
-                recordLessonNoteUndoState();
-                const headingNodes = Array.from(previousHeading.childNodes);
-                const paragraphContent = paragraph.firstChild;
-                headingNodes.forEach(node => paragraph.insertBefore(node, paragraphContent));
-                previousHeading.remove();
-                if (previousHeadingPage && !previousHeadingPage.hasChildNodes()) previousHeadingPage.remove();
-                const mergedCaret = document.createRange();
-                mergedCaret.setStart(paragraph, headingNodes.length);
-                mergedCaret.collapse(true);
-                selection.removeAllRanges();
-                selection.addRange(mergedCaret);
-                preserveLessonNoteSelection();
-                scheduleLessonNotePagination();
-                return;
-            }
+        if (paragraph && caretAtParagraphStart && /^H[1-6]$/.test(previousHeading?.tagName || '')) {
+            event.preventDefault();
+            recordLessonNoteUndoState();
+            const headingNodes = Array.from(previousHeading.childNodes);
+            const paragraphContent = paragraph.firstChild;
+            headingNodes.forEach(node => paragraph.insertBefore(node, paragraphContent));
+            previousHeading.remove();
+            if (previousHeadingPage && !previousHeadingPage.hasChildNodes()) previousHeadingPage.remove();
+            const mergedCaret = document.createRange();
+            mergedCaret.setStart(paragraph, headingNodes.length);
+            mergedCaret.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(mergedCaret);
+            preserveLessonNoteSelection();
+            scheduleLessonNotePagination();
+            return;
         }
     }
 
