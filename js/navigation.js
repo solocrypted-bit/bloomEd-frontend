@@ -57,6 +57,9 @@ function navigateTo(page) {
         };
         const renderer = renderers[page] || renderDashboard;
         content.innerHTML = renderer();
+        if (page === 'lessonPlans') {
+            renderLessonNoteMath(content.querySelector('.lesson-plan-content'));
+        }
         if (page === 'dashboard' && store.currentRole === 'admin') {
             if (store.currentUser?.role === 'admin') initializeAdminEnrollmentChart();
         }

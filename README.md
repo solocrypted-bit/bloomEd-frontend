@@ -106,6 +106,10 @@ an Access Admin button on their dashboard; grants are enforced by the API and
 can be revoked by an administrator.
 Images added to lesson notes are also resized and compressed; animated GIFs
 retain their animation and must be no larger than 300 KB.
+Pasted lesson-note text supports common Markdown emphasis, headings, and lists.
+Math can be entered with `\(...\)`, `\[...\]`, `$$...$$`, or `$...$`; formulas
+are rendered with MathJax, while their original notation and Unicode symbols
+are preserved when the note is saved.
 
 Parent accounts can be created by an authenticated administrator through
 `POST /api/users` with role `parent`; the generated personal login ID is

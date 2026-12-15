@@ -6,6 +6,7 @@ let activeLessonNoteShape = null;
 let lessonNoteHoverHideTimer = null;
 let lessonNoteUndoStack = [];
 let lessonNotePaginationFrame = null;
+let lessonNoteMathPromise = null;
 let lessonNoteMoveMode = false;
 let lessonNoteMoveTarget = null;
 let lessonNoteMoveStart = null;
@@ -17,6 +18,7 @@ function recordLessonNoteUndoState() {
     if (!editor) return;
     const snapshot = editor.cloneNode(true);
     snapshot.querySelector('[data-lesson-note-header="true"]')?.remove();
+    serializeLessonNoteMath(snapshot);
     const current = snapshot.innerHTML;
     if (lessonNoteUndoStack.length && lessonNoteUndoStack[0] === current) return;
     lessonNoteUndoStack.unshift(current);
@@ -37,6 +39,7 @@ function undoLessonNoteAction() {
     }
     preserveLessonNoteSelection();
     scheduleLessonNotePagination();
+    renderLessonNoteMath(editor);
     showToast('Last action undone.', 'success');
 }
 
@@ -162,6 +165,18 @@ function sanitizeLessonNoteHtml(html) {
                 else element.removeAttribute('style');
                 return;
             }
+            if (tagName === 'SPAN' && attributeName === 'class' &&
+                attribute.value === 'lesson-note-math') return;
+            if (tagName === 'SPAN' && attributeName === 'data-lesson-note-math' &&
+                attribute.value === 'true') return;
+            if (tagName === 'SPAN' && attributeName === 'data-latex' &&
+                element.dataset.lessonNoteMath === 'true' && attribute.value.length <= 4000) return;
+            if (tagName === 'SPAN' && attributeName === 'data-display-math' &&
+                element.dataset.lessonNoteMath === 'true' && ['true', 'false'].includes(attribute.value)) return;
+            if (tagName === 'SPAN' && attributeName === 'data-typeset' &&
+                attribute.value === 'true') return;
+            if (tagName === 'SPAN' && attributeName === 'contenteditable' &&
+                attribute.value === 'false' && element.dataset.lessonNoteMath === 'true') return;
             if (tagName === 'FONT' && ['face', 'size', 'color'].includes(attributeName)) return;
             if (tagName === 'A' && attributeName === 'href' && /^(https?:|mailto:)/i.test(attribute.value)) return;
             if (tagName === 'IMG' && attributeName === 'src' && /^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(attribute.value)) return;
@@ -200,7 +215,10 @@ function renderWriteLessonNote() {
         : `<select name="className" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none"><option value="" selected disabled>Select a class</option>${store.classes.map(classroom => `<option value="${escapeLessonNoteHtml(classroom.name)}" ${classroom.name === savedNote.className ? 'selected' : ''}>${escapeLessonNoteHtml(classroom.name)}</option>`).join('')}</select>`;
     const saveModalTitle = editingPlan ? 'Update lesson plan' : 'Save lesson plan';
     const saveModalLabel = editingPlan ? 'Update lesson plan' : 'Save lesson note';
-    requestAnimationFrame(paginateLessonNoteEditor);
+    requestAnimationFrame(() => {
+        paginateLessonNoteEditor();
+        renderLessonNoteMath(document.getElementById('lessonNoteEditor'));
+    });
     const documentHeader = lessonNoteDocumentHeaderHtml();
 
     return `
@@ -379,9 +397,12 @@ function renderWriteLessonNote() {
             .lesson-note-page-content h2 { margin: 1.1rem 0 .45rem; font-size: 1.2rem; font-weight: 700; line-height: 1.4; }
             .lesson-note-page-content h3 { margin: 1rem 0 .4rem; font-size: 1.05rem; font-weight: 700; }
             .lesson-note-page-content p { margin: .55rem 0; }
+            .lesson-note-page-content li { margin: .2rem 0; }
             .lesson-note-page-content ul, .lesson-note-page-content ol { margin: .5rem 0; padding-left: 1.75rem; }
             .lesson-note-page-content ul { list-style: disc; }
             .lesson-note-page-content ol { list-style: decimal; }
+            .lesson-note-math { font-family: "Cambria Math", "STIX Two Math", serif; }
+            .lesson-note-math[data-display-math="true"] { display: block; margin: .75rem 0; overflow-x: auto; text-align: center; }
             .lesson-note-page-content:empty::before { color: #94a3b8; content: attr(data-placeholder); pointer-events: none; }
             .lesson-note-page-content table { width: 100%; border-collapse: collapse; margin: .75rem 0; }
             .lesson-note-page-content td, .lesson-note-page-content th { min-width: 3rem; border: 1px solid #94a3b8; padding: .5rem; }
@@ -431,17 +452,235 @@ function handleLessonNotePaste(event) {
     event.preventDefault();
     const normalizedText = plainText.replace(/\r\n?/g, '\n').trim();
     if (!normalizedText) return;
-    const paragraphs = normalizedText.split(/\n{2,}/)
-        .map(paragraph => paragraph.split('\n').map(escapeLessonNoteHtml).join('<br>'))
-        .filter(paragraph => paragraph.replace(/<br>/g, '').trim())
-        .map(paragraph => `<p>${paragraph}</p>`)
-        .join('');
+    const paragraphs = formatLessonNoteMarkdown(normalizedText);
     if (!paragraphs) return;
 
     recordLessonNoteUndoState();
     insertLessonNoteHtml(paragraphs);
     preserveLessonNoteSelection();
+    renderLessonNoteMath(editor);
     scheduleLessonNotePagination();
+}
+
+function lessonNoteMathSpan(latex, display = false) {
+    const source = `${display ? '\\[' : '\\('}${latex}${display ? '\\]' : '\\)'}`;
+    if (latex.length > 4000) return escapeLessonNoteHtml(source);
+    return `<span class="lesson-note-math" data-lesson-note-math="true" data-latex="${escapeLessonNoteHtml(latex)}" data-display-math="${display}" contenteditable="false">${escapeLessonNoteHtml(source)}</span>`;
+}
+
+function formatLessonNoteInlineMarkdown(text) {
+    const mathTokens = [];
+    const tokenized = text.replace(/\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$|\$([^\n$]+)\$/g,
+        (match, displayBracket, inlineParen, displayDollar, inlineDollar) => {
+            const display = displayBracket !== undefined || displayDollar !== undefined;
+            const latex = displayBracket ?? inlineParen ?? displayDollar ?? inlineDollar;
+            const token = `LESSONNOTEMATH${mathTokens.length}TOKEN`;
+            mathTokens.push({
+                token,
+                html: lessonNoteMathSpan(latex, display)
+            });
+            return token;
+        });
+
+    let html = escapeLessonNoteHtml(tokenized)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/__(.+?)__/g, '<strong>$1</strong>')
+        .replace(/\*(?!\s)(.+?)\*/g, '<em>$1</em>')
+        .replace(/(^|[^\w])_([^_\s](?:.*?[^_\s])?)_(?!\w)/g, '$1<em>$2</em>')
+        .replace(/~~(.+?)~~/g, '<s>$1</s>');
+    mathTokens.forEach(({ token, html: mathHtml }) => {
+        html = html.split(token).join(mathHtml);
+    });
+    return html;
+}
+
+function formatLessonNoteMarkdown(text) {
+    const lines = text.split('\n');
+    const output = [];
+    let paragraphLines = [];
+    let listType = null;
+    let listItems = [];
+
+    const flushParagraph = () => {
+        if (paragraphLines.length) {
+            output.push(`<p>${paragraphLines.map(formatLessonNoteInlineMarkdown).join('<br>')}</p>`);
+            paragraphLines = [];
+        }
+    };
+    const flushList = () => {
+        if (!listItems.length) return;
+        output.push(`<${listType}>${listItems.map(item => `<li>${formatLessonNoteInlineMarkdown(item)}</li>`).join('')}</${listType}>`);
+        listItems = [];
+        listType = null;
+    };
+
+    for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index];
+        const trimmed = line.trim();
+        if (!trimmed) {
+            flushParagraph();
+            flushList();
+            continue;
+        }
+
+        const displayMathStart = trimmed.match(/^(?:\\\[|\$\$)(.*)$/);
+        if (displayMathStart) {
+            flushParagraph();
+            flushList();
+            const closingDelimiter = trimmed.startsWith('\\[') ? '\\]' : '$$';
+            const inlineRemainder = displayMathStart[1];
+            const currentDelimiterEnd = inlineRemainder.indexOf(closingDelimiter);
+            let latex;
+            if (currentDelimiterEnd >= 0) {
+                latex = inlineRemainder.slice(0, currentDelimiterEnd);
+            } else {
+                const mathLines = [inlineRemainder];
+                let foundEnd = false;
+                while (++index < lines.length) {
+                    const closingIndex = lines[index].indexOf(closingDelimiter);
+                    if (closingIndex >= 0) {
+                        mathLines.push(lines[index].slice(0, closingIndex));
+                        foundEnd = true;
+                        break;
+                    }
+                    mathLines.push(lines[index]);
+                }
+                latex = mathLines.join('\n');
+                if (!foundEnd) latex = `${trimmed}\n${latex}`;
+            }
+            output.push(`<p>${lessonNoteMathSpan(latex, true)}</p>`);
+            continue;
+        }
+
+        const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+            flushParagraph();
+            flushList();
+            const level = heading[1].length;
+            output.push(`<h${level}>${formatLessonNoteInlineMarkdown(heading[2])}</h${level}>`);
+            continue;
+        }
+
+        const bullet = trimmed.match(/^[-+*]\s+(.+)$/);
+        const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        const nextListType = bullet ? 'ul' : numbered ? 'ol' : null;
+        if (nextListType) {
+            flushParagraph();
+            if (listType && listType !== nextListType) flushList();
+            listType = nextListType;
+            listItems.push((bullet || numbered)[1]);
+            continue;
+        }
+
+        flushList();
+        paragraphLines.push(trimmed);
+    }
+
+    flushParagraph();
+    flushList();
+    return output.join('');
+}
+
+function prepareLessonNoteMath(root) {
+    if (!root) return [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) {
+        if (!walker.currentNode.parentElement?.closest('[data-lesson-note-math="true"]')) {
+            textNodes.push(walker.currentNode);
+        }
+    }
+
+    textNodes.forEach(textNode => {
+        const source = textNode.textContent;
+        const expressionPattern = /\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$|\$([^\n$]+)\$/g;
+        let match;
+        let lastIndex = 0;
+        const fragment = document.createDocumentFragment();
+        while ((match = expressionPattern.exec(source))) {
+            if (match.index > lastIndex) {
+                fragment.appendChild(document.createTextNode(source.slice(lastIndex, match.index)));
+            }
+            const display = match[1] !== undefined || match[3] !== undefined;
+            const latex = match[1] ?? match[2] ?? match[3] ?? match[4];
+            const wrapper = document.createElement('span');
+            wrapper.className = 'lesson-note-math';
+            wrapper.dataset.lessonNoteMath = 'true';
+            wrapper.dataset.latex = latex;
+            wrapper.dataset.displayMath = String(display);
+            wrapper.contentEditable = 'false';
+            wrapper.textContent = match[0];
+            fragment.appendChild(wrapper);
+            lastIndex = expressionPattern.lastIndex;
+        }
+        if (lastIndex) {
+            if (lastIndex < source.length) fragment.appendChild(document.createTextNode(source.slice(lastIndex)));
+            textNode.replaceWith(fragment);
+        }
+    });
+
+    return Array.from(root.querySelectorAll('[data-lesson-note-math="true"]:not([data-typeset="true"])'));
+}
+
+function loadLessonNoteMathJax() {
+    if (window.MathJax?.tex2chtmlPromise) return Promise.resolve(window.MathJax);
+    if (!lessonNoteMathPromise) {
+        window.MathJax = {
+            ...(window.MathJax || {}),
+            startup: { ...(window.MathJax?.startup || {}), typeset: false },
+            options: { ...(window.MathJax?.options || {}), enableMenu: false }
+        };
+        lessonNoteMathPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js';
+            script.async = true;
+            script.onload = async () => {
+                try {
+                    const mathJax = window.MathJax;
+                    await mathJax.startup.promise;
+                    if (typeof mathJax.tex2chtmlPromise !== 'function') {
+                        throw new Error('The math renderer loaded without its typesetting API.');
+                    }
+                    resolve(mathJax);
+                } catch (error) {
+                    lessonNoteMathPromise = null;
+                    reject(error);
+                }
+            };
+            script.onerror = () => {
+                lessonNoteMathPromise = null;
+                reject(new Error('The math renderer could not be loaded.'));
+            };
+            document.head.appendChild(script);
+        });
+    }
+    return lessonNoteMathPromise;
+}
+
+async function renderLessonNoteMath(root) {
+    const expressions = prepareLessonNoteMath(root);
+    if (!expressions.length) return;
+    try {
+        const mathJax = await loadLessonNoteMathJax();
+        for (const expression of expressions) {
+            if (!expression.isConnected) continue;
+            const latex = expression.dataset.latex;
+            const display = expression.dataset.displayMath === 'true';
+            try {
+                const rendered = await mathJax.tex2chtmlPromise(latex, { display });
+                if (!expression.isConnected) continue;
+                expression.replaceChildren(rendered);
+                expression.dataset.typeset = 'true';
+            } catch (error) {
+                console.error('A lesson-note math expression could not be rendered.', error);
+                expression.dataset.typeset = 'true';
+            }
+        }
+        if (root.id === 'lessonNoteEditor') scheduleLessonNotePagination();
+    } catch (error) {
+        console.error('Lesson-note math rendering is unavailable.', error);
+        showToast('Math expressions could not be rendered. Their original notation is still available in the note.', 'error');
+    }
 }
 
 function scheduleLessonNotePagination() {
@@ -586,8 +825,14 @@ function paginateLessonNoteEditor() {
                 !(node.nodeType === Node.TEXT_NODE && !node.textContent.trim())
             );
             const block = contentBlocks[contentBlocks.length - 1] || page.lastChild;
+            const containsMath = block.nodeType === Node.ELEMENT_NODE &&
+                block.querySelector('[data-lesson-note-math="true"]');
+            if (containsMath && (contentBlocks.length > 1 || page.querySelector('[data-lesson-note-header="true"]'))) {
+                nextPage.insertBefore(block, nextPage.firstChild);
+                continue;
+            }
             if (contentBlocks.length === 1 && block.nodeType === Node.ELEMENT_NODE &&
-                /^(P|H[1-6]|BLOCKQUOTE)$/.test(block.tagName)) {
+                !containsMath && /^(P|H[1-6]|BLOCKQUOTE)$/.test(block.tagName)) {
                 const continuation = splitLessonNoteBlock(block, page);
                 if (!continuation) break;
                 nextPage.insertBefore(continuation, nextPage.firstChild);
@@ -700,6 +945,7 @@ function getLessonNoteDraft() {
         ? pages.map(page => {
             const content = page.cloneNode(true);
             content.querySelector('[data-lesson-note-header="true"]')?.remove();
+            serializeLessonNoteMath(content);
             return content.innerHTML;
         }).join('')
         : editor.innerHTML;
@@ -708,6 +954,15 @@ function getLessonNoteDraft() {
         body: sanitizeLessonNoteHtml(body),
         updatedAt: new Date().toISOString()
     };
+}
+
+function serializeLessonNoteMath(root) {
+    root.querySelectorAll('[data-lesson-note-math="true"]').forEach(expression => {
+        const delimiter = expression.dataset.displayMath === 'true'
+            ? ['\\[', '\\]']
+            : ['\\(', '\\)'];
+        expression.replaceWith(document.createTextNode(`${delimiter[0]}${expression.dataset.latex}${delimiter[1]}`));
+    });
 }
 
 async function saveLessonNote(metadata = {}) {
@@ -775,13 +1030,40 @@ function insertLessonNoteHtml(html) {
     const currentSelection = window.getSelection();
     const currentRangeIsInEditor = currentSelection?.rangeCount &&
         editor.contains(currentSelection.anchorNode);
+    let insertionRange = currentRangeIsInEditor
+        ? currentSelection.getRangeAt(0).cloneRange()
+        : null;
     if (!currentRangeIsInEditor && lessonNoteSelection &&
         editor.contains(lessonNoteSelection.commonAncestorContainer)) {
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(lessonNoteSelection);
+        insertionRange = lessonNoteSelection.cloneRange();
     }
-    document.execCommand('insertHTML', false, sanitizeLessonNoteHtml(html));
+    if (insertionRange) {
+        currentSelection.removeAllRanges();
+        currentSelection.addRange(insertionRange);
+    } else {
+        const lastPage = editor.querySelector('.lesson-note-page-content:last-child') || editor;
+        insertionRange = document.createRange();
+        insertionRange.selectNodeContents(lastPage);
+        insertionRange.collapse(false);
+        currentSelection.removeAllRanges();
+        currentSelection.addRange(insertionRange);
+    }
+    const safeHtml = sanitizeLessonNoteHtml(html);
+    if (!document.execCommand('insertHTML', false, safeHtml)) {
+        const activeRange = currentSelection.rangeCount
+            ? currentSelection.getRangeAt(0)
+            : insertionRange;
+        activeRange.deleteContents();
+        const fragment = activeRange.createContextualFragment(safeHtml);
+        const lastInsertedNode = fragment.lastChild;
+        activeRange.insertNode(fragment);
+        if (lastInsertedNode) {
+            activeRange.setStartAfter(lastInsertedNode);
+            activeRange.collapse(true);
+            currentSelection.removeAllRanges();
+            currentSelection.addRange(activeRange);
+        }
+    }
     preserveLessonNoteSelection();
     scheduleLessonNotePagination();
 }
