@@ -53,17 +53,28 @@ function renderTeacherAttendance() {
                         const states = weekdays.map(day => recordForStudentAndDay(student.id, day)?.present);
                         const marked = states.filter(value => typeof value === 'boolean');
                         const percent = marked.length ? Math.round(marked.filter(Boolean).length / marked.length * 100) : '—';
-                        return `<tr><td class="p-3 font-medium text-slate-800">${escapeHTML(student.name)}</td>${weekdays.map((day, index) => {
+                        return `<tr data-attendance-student="${escapeHTML(student.id)}"><td class="p-3 font-medium text-slate-800">${escapeHTML(student.name)}</td>${weekdays.map((day, index) => {
                             const record = recordForStudentAndDay(student.id, day);
                             const value = typeof record?.present === 'boolean' ? String(record.present) : '';
-                            return `<td class="p-3 text-center"><select data-student-id="${escapeHTML(student.id)}" data-weekday="${day}" class="rounded border p-2 text-xs"><option value="" ${value === '' ? 'selected' : ''}>Not marked</option><option value="true" ${value === 'true' ? 'selected' : ''}>Present</option><option value="false" ${value === 'false' ? 'selected' : ''}>Absent</option></select></td>`;
-                        }).join('')}<td class="p-3 text-center font-semibold">${percent}${percent === '—' ? '' : '%'}</td></tr>`;
+                            return `<td class="p-3 text-center"><select data-student-id="${escapeHTML(student.id)}" data-weekday="${day}" onchange="updateTeacherAttendancePreview(this)" class="rounded border p-2 text-xs"><option value="" ${value === '' ? 'selected' : ''}>Not marked</option><option value="true" ${value === 'true' ? 'selected' : ''}>Present</option><option value="false" ${value === 'false' ? 'selected' : ''}>Absent</option></select></td>`;
+                        }).join('')}<td data-attendance-percent class="p-3 text-center font-semibold">${percent}${percent === '—' ? '' : '%'}</td></tr>`;
                     }).join('') || '<tr><td colspan="7" class="p-8 text-center text-slate-500">No students are enrolled in this class.</td></tr>'}
                 </tbody>
             </table>
             <div class="flex justify-end border-t p-4"><button class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white">Save attendance</button></div>
         </form>` : '<p class="rounded-xl bg-white p-6 text-slate-500">No classes have been assigned to your account.</p>'}
     </div>`;
+}
+
+function updateTeacherAttendancePreview(select) {
+    const row = select.closest('[data-attendance-student]');
+    const summary = row?.querySelector('[data-attendance-percent]');
+    if (!row || !summary) return;
+    const marked = [...row.querySelectorAll('select[data-student-id]')]
+        .map(input => input.value)
+        .filter(value => value === 'true' || value === 'false');
+    const present = marked.filter(value => value === 'true').length;
+    summary.textContent = marked.length ? `${Math.round(present / marked.length * 100)}%` : '—';
 }
 
 function changeAttendanceSelection(field, value) {

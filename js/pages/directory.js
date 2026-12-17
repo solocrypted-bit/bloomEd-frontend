@@ -600,6 +600,32 @@ function renderMyClasses() {
 function renderMyStudents() {
     const students = getTeacherAssignedStudents();
     return `<div class="space-y-6"><div><h1 class="text-2xl font-bold text-slate-800">My Students</h1><p class="text-slate-500">Pupils in your assigned classes.</p></div>
-        <div class="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Student</th><th class="px-4 py-3">Class</th><th class="px-4 py-3">Parent / Guardian</th><th class="px-4 py-3">Attendance</th></tr></thead><tbody class="divide-y divide-slate-100">${students.map(student => `<tr><td class="px-4 py-3 font-medium">${escapeHTML(student.name)}</td><td class="px-4 py-3">${escapeHTML(studentClassName(student))}</td><td class="px-4 py-3">${escapeHTML(student.parent)}</td><td class="px-4 py-3 text-primary-700">${Number(student.attendance || 0)}%</td></tr>`).join('') || '<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No pupils are assigned to your classes yet.</td></tr>'}</tbody></table></div>
+        <div class="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Student</th><th class="px-4 py-3">Class</th><th class="px-4 py-3">Parent / Guardian</th><th class="px-4 py-3">Attendance</th></tr></thead><tbody class="divide-y divide-slate-100">${students.map(student => {
+            const attendance = getLiveStudentAttendance(student);
+            return `<tr><td class="px-4 py-3 font-medium">${escapeHTML(student.name)}</td><td class="px-4 py-3">${escapeHTML(studentClassName(student))}</td><td class="px-4 py-3">${escapeHTML(student.parent)}</td><td class="px-4 py-3 font-semibold text-primary-700">${attendance === null ? 'Not recorded' : `${attendance}%`}</td></tr>`;
+        }).join('') || '<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No pupils are assigned to your classes yet.</td></tr>'}</tbody></table></div>
     </div>`;
+}
+
+function getLiveStudentAttendance(student) {
+    const termKey = String(store.settings.term || '').trim().toLowerCase();
+    const className = String(studentClassName(student) || '').trim().toLowerCase();
+    const records = Object.values(store.dailyAttendance || {}).flat().filter(record =>
+        record.date &&
+        (!termKey || !record.term || String(record.term).trim().toLowerCase() === termKey)
+    );
+    const classRecords = records.filter(record =>
+        className && String(record.className || '').trim().toLowerCase() === className
+    );
+    const studentRecords = records.filter(record =>
+        record.studentId === student.id && typeof record.present === 'boolean'
+    );
+    const schoolDates = new Set(classRecords.map(record => record.date));
+    if (!schoolDates.size) {
+        studentRecords.forEach(record => schoolDates.add(record.date));
+    }
+    const presentDates = new Set(studentRecords
+        .filter(record => record.present && schoolDates.has(record.date))
+        .map(record => record.date));
+    return schoolDates.size ? Math.round(presentDates.size / schoolDates.size * 100) : null;
 }

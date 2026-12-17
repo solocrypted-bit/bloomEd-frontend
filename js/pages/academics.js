@@ -71,7 +71,18 @@ function buildGradeResultRows(grades) {
         row[type === 'Test' ? 'testScore' : 'examScore'] = Number(grade.score);
         if (grade.teacher) row.teacher = grade.teacher;
     });
-    return rows.map(row => {
+    const componentKeys = new Set([...components.keys()]);
+    const visibleRows = rows.filter(row => {
+        if (row.componentType !== 'legacy') return true;
+        const legacyKey = JSON.stringify([
+            row.studentId,
+            String(row.subject || '').trim().toLowerCase(),
+            String(row.term || '').trim().toLowerCase(),
+            String(row.academicYear || '').trim()
+        ]);
+        return !componentKeys.has(legacyKey);
+    });
+    return visibleRows.map(row => {
         if (row.componentType === 'components' &&
             row.testScore !== null && row.examScore !== null) {
             row.score = row.testScore + row.examScore;
@@ -107,136 +118,36 @@ function renderGrades() {
 
 function renderGradeEntry() {
     const assignedClasses = store.currentRole === 'teacher' ? getTeacherAssignedClasses() : store.classes;
-    const className = assignedClasses[0]?.name || '';
+    const className = document.getElementById('gradeEntryClass')?.value || assignedClasses[0]?.name || '';
     const students = store.students.filter(student => studentClassName(student) === className);
     return `
     <div class="space-y-6">
-        <div><h1 class="text-2xl font-bold text-slate-800">Record Grades</h1><p class="text-slate-500">Save assessment results for students in your authorized classes.</p></div>
-        <form id="gradeEntryForm" onsubmit="recordGrade(event)" class="grid max-w-2xl gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-            <label class="grid gap-1 text-sm font-medium text-slate-700">Class
-                <select id="gradeClass" name="className" required class="rounded-lg border p-2" onchange="updateGradeStudentOptions(this.value)" ${assignedClasses.length ? '' : 'disabled'}>
-                    ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)}</option>`).join('')}
-                </select>
-            </label>
-            <label class="grid gap-1 text-sm font-medium text-slate-700">Student
-                <select id="gradeStudent" name="studentId" required class="rounded-lg border p-2" onchange="updateGradeScoreLimit()" ${students.length ? '' : 'disabled'}>
-                    ${students.map(student => `<option value="${escapeHTML(student.id)}">${escapeHTML(student.name)}</option>`).join('')}
-                </select>
-            </label>
-            <div class="grid gap-4 sm:grid-cols-2">
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Subject<input name="subject" required maxlength="100" oninput="updateGradeScoreLimit()" class="rounded-lg border p-2"></label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Assessment<input name="assessment" required maxlength="120" placeholder="Assessment name" class="rounded-lg border p-2"></label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Assessment component
-                    <select id="gradeAssessmentType" name="assessmentType" required onchange="updateGradeScoreLimit(true)" class="rounded-lg border p-2"><option value="Test">Test / CA</option><option value="Exam">Exam</option></select>
-                </label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Test / CA weighting
-                    <select id="gradeTestWeight" name="testWeight" onchange="updateGradeScoreLimit(true)" class="rounded-lg border p-2"><option value="40">40%</option><option value="30">30%</option></select>
-                </label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Exam weighting
-                    <output id="gradeExamWeight" class="rounded-lg border border-slate-200 bg-slate-50 p-2">60%</output>
-                </label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Score (out of <span id="gradeScoreMaximum">40%</span>)
-                    <input id="gradeScore" name="score" type="number" min="0" max="40" step="0.01" required class="rounded-lg border p-2">
-                    <span id="gradeScoreHelp" class="text-xs font-normal text-slate-500">Enter the points earned for this component.</span>
-                </label>
-                <label class="grid gap-1 text-sm font-medium text-slate-700">Term<input name="term" value="${escapeHTML(store.settings.term || 'Current Term')}" oninput="updateGradeScoreLimit()" class="rounded-lg border p-2"></label>
-            </div>
-            <label class="grid gap-1 text-sm font-medium text-slate-700">Remark<textarea name="remark" rows="3" maxlength="1000" class="rounded-lg border p-2"></textarea></label>
-            <button ${assignedClasses.length && students.length ? '' : 'disabled'} class="justify-self-end rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50">Save grade</button>
-            ${assignedClasses.length ? '' : '<p class="text-sm text-slate-500">No classes are assigned to your account.</p>'}
-        </form>
-        <p class="text-sm text-slate-500">${store.grades.length} grade records are currently available to your account.</p>
+        <div><h1 class="text-2xl font-bold text-slate-800">Record Grades</h1><p class="text-slate-500">Select a student to open their report card and enter CA / Test and exam marks.</p></div>
+        <label class="grid max-w-sm gap-1 text-sm font-medium text-slate-700">Class
+            <select id="gradeEntryClass" required class="rounded-lg border bg-white p-2" onchange="renderGradeStudentList(this.value)" ${assignedClasses.length ? '' : 'disabled'}>
+                ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}" ${item.name === className ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}
+            </select>
+        </label>
+        <div id="gradeStudentList">${renderGradeStudentListMarkup(students)}</div>
+        ${assignedClasses.length ? '' : '<p class="text-sm text-slate-500">No classes are assigned to your account.</p>'}
     </div>`;
 }
 
-function updateGradeScoreLimit(resetScore = false) {
-    const form = document.getElementById('gradeEntryForm');
-    if (!form) return;
-    const assessmentType = form.elements.assessmentType.value;
-    const testWeight = form.elements.testWeight;
-    const subject = String(form.elements.subject.value || '').trim().toLowerCase();
-    const term = String(form.elements.term.value || '').trim().toLowerCase();
-    const studentId = form.elements.studentId.value;
-    const academicYear = String(store.settings.academicYear || '').trim();
-    const oppositeType = assessmentType === 'Test' ? 'Exam' : 'Test';
-    const pairedGrade = subject && term && studentId
-        ? store.grades.find(grade =>
-            grade.studentId === studentId &&
-            String(grade.subject || '').trim().toLowerCase() === subject &&
-            String(grade.term || '').trim().toLowerCase() === term &&
-            String(grade.academicYear || '') === academicYear &&
-            grade.assessmentType === oppositeType
-        )
-        : null;
-    if (pairedGrade) testWeight.value = String(Number(pairedGrade.testWeight) === 30 ? 30 : 40);
-    testWeight.disabled = Boolean(pairedGrade);
-
-    const selectedTestWeight = Number(testWeight.value);
-    const examWeight = 100 - selectedTestWeight;
-    const maximum = assessmentType === 'Test' ? selectedTestWeight : examWeight;
-    const score = form.elements.score;
-    if (resetScore) score.value = '';
-    score.max = String(maximum);
-    document.getElementById('gradeScoreMaximum').textContent = `${maximum}%`;
-    document.getElementById('gradeExamWeight').textContent = `${examWeight}%`;
-    document.getElementById('gradeScoreHelp').textContent = pairedGrade
-        ? `Using the existing ${selectedTestWeight}% CA and ${examWeight}% exam split for this subject and term.`
-        : `Enter the points earned, up to ${maximum}%.`;
+function renderGradeStudentListMarkup(students) {
+    if (!students.length) {
+        return '<p class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">No students are enrolled in this class.</p>';
+    }
+    return `<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Student</th><th class="px-4 py-3">Class</th><th class="px-4 py-3">Attendance</th><th class="px-4 py-3"></th></tr></thead><tbody class="divide-y divide-slate-100">${students.map(student => {
+        const attendance = getReportCardAttendance(student, store.settings.term || '');
+        return `<tr><td class="px-4 py-3 font-medium text-slate-800">${escapeHTML(student.name)}</td><td class="px-4 py-3">${escapeHTML(studentClassName(student))}</td><td class="px-4 py-3">${attendance.attendancePercentage === null ? 'Not recorded' : `${attendance.attendancePercentage}%`}</td><td class="px-4 py-3 text-right"><button type="button" onclick="openEditableReportCard('${escapeHTML(student.id)}')" class="rounded-lg bg-primary-600 px-3 py-2 text-xs font-semibold text-white hover:bg-primary-700">Open report card</button></td></tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 
-function updateGradeStudentOptions(className) {
-    const select = document.getElementById('gradeStudent');
-    if (!select) return;
+function renderGradeStudentList(className) {
+    const container = document.getElementById('gradeStudentList');
+    if (!container) return;
     const students = store.students.filter(student => studentClassName(student) === className);
-    select.innerHTML = students.map(student => `<option value="${escapeHTML(student.id)}">${escapeHTML(student.name)}</option>`).join('');
-    select.disabled = students.length === 0;
-    const submit = select.form?.querySelector('button[type="submit"], button:not([type])');
-    if (submit) submit.disabled = students.length === 0;
-    updateGradeScoreLimit();
-}
-
-async function recordGrade(event) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const assessmentType = String(values.get('assessmentType') || '');
-    const testWeight = Number(document.getElementById('gradeTestWeight').value);
-    const rawScore = String(values.get('score') || '').trim();
-    const score = rawScore ? Number(rawScore) : NaN;
-    if (!['Test', 'Exam'].includes(assessmentType)) {
-        showToast('Choose Test / CA or Exam before saving the grade.', 'error');
-        return;
-    }
-    if (![30, 40].includes(testWeight)) {
-        showToast('Choose a test / CA weighting of 30% or 40%.', 'error');
-        return;
-    }
-    const maximumScore = assessmentType === 'Test' ? testWeight : 100 - testWeight;
-    if (!Number.isFinite(score) || score < 0 || score > maximumScore) {
-        showToast(`Enter a ${assessmentType === 'Test' ? 'test / CA' : 'exam'} score from 0 to ${maximumScore}%.`, 'error');
-        return;
-    }
-    const payload = {
-        studentId: String(values.get('studentId') || ''),
-        subject: String(values.get('subject') || '').trim(),
-        assessment: String(values.get('assessment') || '').trim(),
-        assessmentType,
-        testWeight,
-        score,
-        term: String(values.get('term') || '').trim(),
-        academicYear: String(store.settings.academicYear || '').trim(),
-        remark: String(values.get('remark') || '').trim()
-    };
-    try {
-        await apiRequest('/academics/grades', {
-            method: 'POST',
-            body: JSON.stringify(payload)
-        });
-        await loadStoreData();
-        showToast('Grade saved to the school database.', 'success');
-        navigateTo('gradeEntry');
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
+    container.innerHTML = renderGradeStudentListMarkup(students);
 }
 
 // ===================== LESSON PLAN CLASSIFICATION AND DISPLAY =====================
