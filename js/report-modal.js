@@ -108,24 +108,22 @@ function renderReportCard(studentId, sectionKey, canSelectStudent, editable = fa
             return `<tr><td class="px-3 py-2">${escapeHTML(grade.subject)}</td><td class="px-3 py-2">${hasComponents ? formatGradeComponentScore(testScore, testMaximum) : '—'}</td><td class="px-3 py-2">${hasComponents ? formatGradeComponentScore(examScore, examMaximum) : '—'}</td><td class="px-3 py-2" data-report-score data-score="${total === null ? '' : total}">${total === null ? '—' : `${formatGradeScore(total)}%`}</td><td class="px-3 py-2 font-semibold text-primary-700" data-report-grade>${gradeValue}</td><td class="px-3 py-2" data-report-remark>${remark}</td>${editable ? '<td class="px-3 py-2 text-xs text-slate-500">Previously recorded</td>' : ''}</tr>`;
         }
         return `<tr data-grade-row data-term="${escapeHTML(grade.term || reportTermInput)}">
-            <td class="px-3 py-2 font-medium">${escapeHTML(grade.subject)}</td>
+            <td class="px-3 py-2 font-medium"><span>${escapeHTML(grade.subject)}</span><button type="button" onclick="removeReportGradeRow(this)" class="ml-2 text-slate-400 hover:text-red-600" aria-label="Remove ${escapeHTML(grade.subject)}"><i class="fas fa-times"></i></button></td>
             <td class="px-3 py-2"><input data-grade-test type="number" min="0" max="${testMaximum}" step="0.01" value="${testScore === null ? '' : testScore}" oninput="updateReportCardGradePreview(this)" class="w-24 rounded border px-2 py-1" aria-label="${escapeHTML(grade.subject)} CA / Test score out of ${testMaximum}"></td>
             <td class="px-3 py-2"><input data-grade-exam type="number" min="0" max="${examMaximum}" step="0.01" value="${examScore === null ? '' : examScore}" oninput="updateReportCardGradePreview(this)" class="w-24 rounded border px-2 py-1" aria-label="${escapeHTML(grade.subject)} exam score out of ${examMaximum}"></td>
             <td class="px-3 py-2 font-semibold" data-report-score data-score="${total === null ? '' : total}">${total === null ? '—' : `${formatGradeScore(total)}%`}</td>
             <td class="px-3 py-2 font-semibold text-primary-700" data-report-grade>${gradeValue}</td>
             <td class="px-3 py-2" data-report-remark>${remark}</td>
-            <td class="px-3 py-2"><span class="text-xs text-slate-500">CA ${testMaximum}% / Exam ${examMaximum}%</span></td>
         </tr>`;
     };
     const editableNewRow = editable
         ? `<tr data-grade-row data-new-grade-row>
-            <td class="px-3 py-2"><input data-grade-subject maxlength="100" placeholder="New subject" class="w-36 rounded border px-2 py-1" aria-label="New subject"></td>
+            <td class="px-3 py-2"><div class="flex items-center gap-1"><input data-grade-subject maxlength="100" placeholder="New subject" class="w-36 rounded border px-2 py-1" aria-label="New subject"><button type="button" onclick="removeReportGradeRow(this)" class="text-slate-400 hover:text-red-600" aria-label="Remove new subject"><i class="fas fa-times"></i></button></div></td>
             <td class="px-3 py-2"><input data-grade-test type="number" min="0" max="40" step="0.01" oninput="updateReportCardGradePreview(this)" class="w-24 rounded border px-2 py-1" aria-label="New subject CA / Test score out of 40"></td>
             <td class="px-3 py-2"><input data-grade-exam type="number" min="0" max="60" step="0.01" oninput="updateReportCardGradePreview(this)" class="w-24 rounded border px-2 py-1" aria-label="New subject exam score out of 60"></td>
             <td class="px-3 py-2 font-semibold" data-report-score data-score="">—</td>
             <td class="px-3 py-2 font-semibold text-primary-700" data-report-grade>—</td>
             <td class="px-3 py-2" data-report-remark>Awaiting CA / Test and exam</td>
-            <td class="px-3 py-2"><select data-grade-weight onchange="updateReportCardGradeWeight(this)" class="rounded border px-2 py-1 text-xs" aria-label="New subject CA / Test weighting"><option value="40">40% CA</option><option value="30">30% CA</option></select></td>
         </tr>`
         : '';
     if (editable) {
@@ -141,7 +139,7 @@ function renderReportCard(studentId, sectionKey, canSelectStudent, editable = fa
             ${editable ? `<label class="flex flex-wrap items-center gap-3 text-sm"><span class="font-medium text-slate-700">Term for new subjects</span><input id="reportGradeTerm" value="${escapeHTML(reportTermInput)}" required class="rounded-lg border px-3 py-2"></label>` : ''}
             <div class="border-b border-primary-200 pb-4 text-center"><p class="text-sm font-semibold uppercase tracking-widest text-primary-700">${escapeHTML(schoolName)}</p><h2 class="mt-2 text-xl font-bold text-slate-800">${sectionName} Academic Report</h2><p class="mt-1 text-sm text-slate-500">Academic year ${escapeHTML(store.settings.academicYear)} · ${escapeHTML(reportTerm)}</p></div>
             <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2"><p><strong>Student:</strong> ${escapeHTML(student.name)}</p><p><strong>Student ID:</strong> ${escapeHTML(student.id)}</p><p><strong>Class:</strong> ${escapeHTML(studentClassName(student))}</p><p><strong>Parent / Guardian:</strong> ${escapeHTML(student.parent || 'Not provided')}</p></div>
-            <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left text-sm"><thead class="bg-primary-50 text-slate-700"><tr><th class="px-3 py-2">Subject</th><th class="px-3 py-2">CA / Test${editable ? ' score' : ''}</th><th class="px-3 py-2">Exam${editable ? ' score' : ''}</th><th class="px-3 py-2">Score</th><th class="px-3 py-2">Grade</th><th class="px-3 py-2">Remark</th>${editable ? '<th class="px-3 py-2">Weight</th>' : ''}</tr></thead><tbody class="divide-y divide-slate-100">${reportGrades.map(renderGradeRow).join('')}${editable ? editableNewRow : ''}${!reportGrades.length && !editable ? '<tr><td colspan="6" class="px-3 py-5 text-center text-slate-500">No grades recorded for this student.</td></tr>' : ''}</tbody></table><p class="px-3 py-2 text-xs text-slate-500">CA / Test and exam scores are out of their weighting. The total, grade, and remark update automatically.</p></div>
+            <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left text-sm"><thead class="bg-primary-50 text-slate-700"><tr><th class="px-3 py-2">Subject</th><th class="px-3 py-2">CA / Test${editable ? ' score' : ''}</th><th class="px-3 py-2">Exam${editable ? ' score' : ''}</th><th class="px-3 py-2">Score</th><th class="px-3 py-2">Grade</th><th class="px-3 py-2">Remark</th></tr></thead><tbody class="divide-y divide-slate-100">${reportGrades.map(renderGradeRow).join('')}${editable ? editableNewRow : ''}${!reportGrades.length && !editable ? '<tr><td colspan="6" class="px-3 py-5 text-center text-slate-500">No grades recorded for this student.</td></tr>' : ''}</tbody></table><p class="px-3 py-2 text-xs text-slate-500">CA / Test and exam scores are out of their weighting. The total, grade, and remark update automatically.</p></div>
             <div class="grid grid-cols-2 gap-3 rounded-lg bg-primary-50 p-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
                 <span>Attendance: <strong>${attendance.attendancePercentage === null ? 'Not recorded' : `${attendance.attendancePercentage}%`}</strong><span class="mt-1 block text-xs text-slate-500">${attendance.presentDays}/${attendance.schoolDays} days present</span></span>
                 <span>School opened: <strong>${attendance.schoolDays} days</strong></span>
@@ -164,6 +162,34 @@ function updateReportCardGradeWeight(select) {
     testInput.setAttribute('aria-label', `New subject CA / Test score out of ${testMaximum}`);
     examInput.setAttribute('aria-label', `New subject exam score out of ${examMaximum}`);
     updateReportCardGradePreview(testInput);
+}
+
+function removeReportGradeRow(button) {
+    const row = button.closest('[data-grade-row]');
+    if (!row) return;
+    if (!row.hasAttribute('data-new-grade-row')) {
+        const subject = row.querySelector('td')?.textContent?.trim() || '';
+        if (subject) {
+            const content = document.getElementById('reportCardContent');
+            const removed = new Set(JSON.parse(content?.dataset.removedSubjects || '[]'));
+            removed.add(subject);
+            content.dataset.removedSubjects = JSON.stringify([...removed]);
+        }
+    }
+    row.remove();
+    updateReportCardAveragePreview();
+}
+
+function updateReportCardAveragePreview() {
+    const scores = [...document.querySelectorAll('#reportCardContent [data-report-score]')]
+        .map(cell => cell.dataset.score)
+        .filter(value => value !== '' && Number.isFinite(Number(value)))
+        .map(Number);
+    const average = scores.length
+        ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
+        : null;
+    const averageElement = document.getElementById('reportCardAverage');
+    if (averageElement) averageElement.textContent = average === null ? 'Not available' : `${average}%`;
 }
 
 function updateReportCardGradePreview(input) {
@@ -190,15 +216,7 @@ function updateReportCardGradePreview(input) {
         : testScore === null ? 'Awaiting CA / Test' : 'Awaiting exam';
     scoreCell.classList.toggle('text-red-600', invalid);
 
-    const scores = [...document.querySelectorAll('#reportCardContent [data-report-score]')]
-        .map(cell => cell.dataset.score)
-        .filter(value => value !== '' && Number.isFinite(Number(value)))
-        .map(Number);
-    const average = scores.length
-        ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
-        : null;
-    const averageElement = document.getElementById('reportCardAverage');
-    if (averageElement) averageElement.textContent = average === null ? 'Not available' : `${average}%`;
+    updateReportCardAveragePreview();
 }
 
 async function saveEditableReportCard() {
@@ -259,19 +277,26 @@ async function saveEditableReportCard() {
             remark: total === null ? '' : reportCardGradeRemark(total)
         });
     }
-    if (!requests.length) {
-        showToast('Enter at least one CA / Test or exam score to save.', 'error');
+    const removedSubjects = JSON.parse(document.getElementById('reportCardContent')?.dataset.removedSubjects || '[]');
+    if (!requests.length && !removedSubjects.length) {
+        showToast('Enter at least one CA / Test or exam score or remove a subject.', 'error');
         return;
     }
     const saveButton = document.getElementById('reportCardSaveButton');
     saveButton.disabled = true;
     saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Saving grades…';
     try {
+        await Promise.all(removedSubjects.map(subject => apiRequest(
+            `/academics/grades?studentId=${encodeURIComponent(resolvedStudentId)}&subject=${encodeURIComponent(subject)}&term=${encodeURIComponent(defaultTerm)}&academicYear=${encodeURIComponent(store.settings.academicYear || '')}`,
+            { method: 'DELETE' }
+        )));
         await Promise.all(requests.map(payload => apiRequest('/academics/grades', {
             method: 'POST',
             body: JSON.stringify(payload)
         })));
         await loadStoreData();
+        const content = document.getElementById('reportCardContent');
+        if (content) content.dataset.removedSubjects = '[]';
         renderReportCard(resolvedStudentId, 'primary', false, true);
         showToast('Grades saved. Total, grade, and remark are updated.', 'success');
     } catch (error) {
