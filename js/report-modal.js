@@ -168,12 +168,13 @@ function removeReportGradeRow(button) {
     const row = button.closest('[data-grade-row]');
     if (!row) return;
     if (!row.hasAttribute('data-new-grade-row')) {
-        const subject = row.querySelector('td')?.textContent?.trim() || '';
+        const subject = String(row.querySelector('td span')?.textContent || row.querySelector('td')?.textContent || '').trim();
         if (subject) {
             const content = document.getElementById('reportCardContent');
             const removed = new Set(JSON.parse(content?.dataset.removedSubjects || '[]'));
             removed.add(subject);
             content.dataset.removedSubjects = JSON.stringify([...removed]);
+            content.dataset.removedSubjectsLower = JSON.stringify([...removed].map(value => value.toLowerCase()));
         }
     }
     row.remove();

@@ -71,16 +71,21 @@ function buildGradeResultRows(grades) {
         row[type === 'Test' ? 'testScore' : 'examScore'] = Number(grade.score);
         if (grade.teacher) row.teacher = grade.teacher;
     });
-    const componentKeys = new Set([...components.keys()]);
-    const visibleRows = rows.filter(row => {
-        if (row.componentType !== 'legacy') return true;
-        const legacyKey = JSON.stringify([
+    const componentSubjectKeys = new Set([...components.values()].map(row =>
+        JSON.stringify([
             row.studentId,
             String(row.subject || '').trim().toLowerCase(),
-            String(row.term || '').trim().toLowerCase(),
-            String(row.academicYear || '').trim()
+            String(row.term || '').trim().toLowerCase()
+        ])
+    ));
+    const visibleRows = rows.filter(row => {
+        if (row.componentType !== 'legacy') return true;
+        const legacySubjectKey = JSON.stringify([
+            row.studentId,
+            String(row.subject || '').trim().toLowerCase(),
+            String(row.term || '').trim().toLowerCase()
         ]);
-        return !componentKeys.has(legacyKey);
+        return !componentSubjectKeys.has(legacySubjectKey);
     });
     return visibleRows.map(row => {
         if (row.componentType === 'components' &&
