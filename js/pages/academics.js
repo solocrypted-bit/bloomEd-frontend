@@ -300,11 +300,14 @@ async function reviewLessonPlan(planId, status) {
 
 function renderLessonPlanCard(plan) {
     const planIndex = store.lessonPlans.indexOf(plan);
-    return `<button type="button" data-plan-index="${planIndex}" onclick="openLessonPlan(this)" aria-label="Open ${escapeHTML(plan.subject || 'lesson')} lesson plan: ${escapeHTML(plan.title || 'Untitled')}" class="block w-full rounded-xl border border-slate-100 bg-white p-5 text-left shadow-sm transition hover:border-primary-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary-500">
-        <div class="flex items-start justify-between gap-3"><div><p class="text-xs font-semibold uppercase text-primary-700">${escapeHTML(plan.subject || 'Unspecified subject')} · ${escapeHTML(plan.class || 'Class not specified')}</p><h3 class="mt-1 text-lg font-bold text-slate-800">${escapeHTML(plan.title || 'Untitled lesson plan')}</h3></div><span class="rounded-full bg-primary-50 px-2 py-1 text-xs text-primary-700">${escapeHTML(plan.status || 'Submitted')}</span></div>
-        <div class="mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-xs text-slate-500"><span><i class="fas fa-calendar mr-1"></i>${escapeHTML(plan.date || 'Date not set')}</span><span>${escapeHTML(plan.duration || '40 minutes')}</span><span>${escapeHTML(plan.teacher || '')}</span></div>
-        <span class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary-700">Open full lesson plan <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
-    </button>`;
+    return `<article class="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+        <button type="button" data-plan-index="${planIndex}" onclick="openLessonPlan(this)" aria-label="Open ${escapeHTML(plan.subject || 'lesson')} lesson plan: ${escapeHTML(plan.title || 'Untitled')}" class="block w-full text-left">
+            <div class="flex items-start justify-between gap-3"><div><p class="text-xs font-semibold uppercase text-primary-700">${escapeHTML(plan.subject || 'Unspecified subject')} · ${escapeHTML(plan.class || 'Class not specified')}</p><h3 class="mt-1 text-lg font-bold text-slate-800">${escapeHTML(plan.title || 'Untitled lesson plan')}</h3></div><span class="rounded-full bg-primary-50 px-2 py-1 text-xs text-primary-700">${escapeHTML(plan.status || 'Submitted')}</span></div>
+            <div class="mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-xs text-slate-500"><span><i class="fas fa-calendar mr-1"></i>${escapeHTML(plan.date || 'Date not set')}</span><span>${escapeHTML(plan.duration || '40 minutes')}</span><span>${escapeHTML(plan.teacher || '')}</span></div>
+            <span class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary-700">Open full lesson plan <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+        </button>
+        ${['admin', 'teacher'].includes(store.currentRole) ? `<div class="mt-3 flex justify-end border-t border-slate-100 pt-3"><button type="button" onclick="deleteSavedLessonPlan('${escapeHTML(plan.id)}')" class="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Delete</button></div>` : ''}
+    </article>`;
 }
 
 function renderLessonPlanDetail(plan) {
@@ -374,6 +377,7 @@ function renderLessonPlans() {
                         <button type="button" data-plan-index="${store.lessonPlans.indexOf(plan)}" onclick="openLessonPlan(this)" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">View lesson plan</button>
                         ${plan.status === 'Draft' ? `<button type="button" onclick="submitSavedLessonPlan('${escapeHTML(plan.id)}')" class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700">Submit to admin</button>` : ''}
                         <button type="button" onclick="editSavedLessonPlan('${escapeHTML(plan.id)}')" class="rounded-lg border border-primary-200 px-3 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Edit lesson plan</button>
+                        <button type="button" onclick="deleteSavedLessonPlan('${escapeHTML(plan.id)}')" class="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Delete</button>
                     </div>
                 </article>`).join('') || '<p class="rounded-xl bg-white p-5 text-sm text-slate-500">No saved lesson plans yet. Write a lesson note and save it first.</p>'}
             </div>
@@ -392,6 +396,23 @@ function renderLessonPlans() {
         </section>` : '<p class="rounded-xl bg-white p-4 text-sm text-slate-500">Select a class above to view its lesson plans by subject.</p>'}` : ''}
         ${!['admin', 'teacher'].includes(store.currentRole) ? `<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">${categorizedPlans.map(stage => `<section class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4" aria-labelledby="lessonPlan-${stage.id}"><h2 id="lessonPlan-${stage.id}" class="text-lg font-bold text-slate-800">${stage.label}</h2><div class="grid gap-3">${stage.classes.flatMap(classroom => classroom.plans).map(renderLessonPlanCard).join('') || '<p class="rounded-lg bg-white p-4 text-sm text-slate-500">No lesson plans in this section yet.</p>'}</div></section>`).join('')}</div>` : ''}
     </div>`;
+}
+
+async function deleteSavedLessonPlan(planId) {
+    const plan = store.lessonPlans.find(item => item.id === planId);
+    if (!plan) {
+        showToast('This lesson plan is no longer available.', 'error');
+        return;
+    }
+    if (!window.confirm(`Delete "${plan.title || plan.topic || 'this lesson plan'}"? This cannot be undone.`)) return;
+    try {
+        await apiRequest(`/academics/lesson-plans/${encodeURIComponent(planId)}`, { method: 'DELETE' });
+        await loadStoreData();
+        showToast('Lesson plan deleted.', 'success');
+        navigateTo('lessonPlans');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
 // ===================== STUDENT AND PARENT ATTENDANCE VIEW =====================
