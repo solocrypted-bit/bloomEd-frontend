@@ -151,7 +151,7 @@ function updateTimetable(className = 'all') {
 
 // ===================== SCHOOL ANNOUNCEMENTS =====================
 function renderAnnouncements() {
-    const canPost = ['admin', 'teacher'].includes(store.currentRole);
+    const canPost = store.currentUser?.role === 'admin' && store.currentRole === 'admin';
     return `
     <div class="space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-2xl font-bold text-slate-800">Announcements</h1><p class="text-slate-500">School notices and updates for your community.</p></div>${canPost ? `<details class="relative"><summary class="cursor-pointer list-none rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"><i class="fas fa-plus mr-2"></i>Post announcement</summary><form onsubmit="postAnnouncement(event)" class="absolute right-0 z-20 mt-2 grid w-[min(90vw,28rem)] gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl"><input name="title" required placeholder="Announcement title" class="rounded-lg border p-2 text-sm"><textarea name="content" required rows="3" placeholder="Write your notice..." class="rounded-lg border p-2 text-sm"></textarea><div class="grid grid-cols-2 gap-2"><select name="audience" class="rounded-lg border p-2 text-sm"><option>All</option><option>Parents</option><option>Students</option><option>Teachers</option></select><select name="priority" class="rounded-lg border p-2 text-sm"><option>Normal</option><option>High</option></select></div><button class="rounded-lg bg-primary-600 py-2 text-sm font-semibold text-white hover:bg-primary-700">Publish notice</button></form></details>` : ''}</div>
@@ -161,6 +161,10 @@ function renderAnnouncements() {
 
 async function postAnnouncement(event) {
     event.preventDefault();
+    if (store.currentUser?.role !== 'admin' || store.currentRole !== 'admin') {
+        showToast('Only administrators can post announcements.', 'error');
+        return;
+    }
     const values = new FormData(event.currentTarget);
     try {
         await apiRequest('/school-life/announcements', {
