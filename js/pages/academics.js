@@ -150,7 +150,7 @@ function renderGradeEntry() {
                     <option value="30" ${selectedTestWeight === 30 ? 'selected' : ''}>30% CA / Test, 70% Exam</option>
                 </select>
             </label>
-            <button type="button" onclick="saveGradeResultFormat(document.getElementById('gradeResultFormat').value)" class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">Save result format</button>
+            <button type="button" onclick="saveGradeResultFormat(document.getElementById('gradeResultFormat').value)" class="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700">Save</button>
         </div>
         <div id="gradeStudentList">${renderGradeStudentListMarkup(students)}</div>
         ${assignedClasses.length ? '' : '<p class="text-sm text-slate-500">No classes are assigned to your account.</p>'}
