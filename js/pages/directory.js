@@ -155,6 +155,19 @@ function openStudentAddModal() {
     openDirectoryModal('Add Student', `
         <form onsubmit="addStudent(event)" class="grid gap-3">
             <input name="name" required placeholder="Student full name" class="rounded-lg border p-2 text-sm">
+            <div class="grid gap-2 rounded-lg border border-slate-200 p-3">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-slate-100">
+                        <img id="studentProfilePreview" class="hidden h-full w-full object-cover" alt="Student profile preview">
+                        <i id="studentProfilePlaceholder" class="fas fa-user text-xl text-slate-400" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <label for="studentProfileImage" class="block text-sm font-medium text-slate-700">Profile picture</label>
+                        <input id="studentProfileImage" type="file" accept="image/png,image/jpeg,image/webp" onchange="handleStudentProfileImageChange(event)" class="mt-1 block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:font-semibold file:text-primary-700">
+                    </div>
+                </div>
+                <input id="studentProfileImageData" name="profileImage" type="hidden">
+            </div>
             <label class="grid gap-1 text-sm font-medium text-slate-700">Class<select name="classId" required class="rounded-lg border p-2 font-normal" ${store.classes.length ? '' : 'disabled'}><option value="" selected disabled>${store.classes.length ? 'Select class' : 'Add a class first'}</option>${store.classes.map(classroom => `<option value="${escapeHTML(classroom.id)}">${escapeHTML(classroom.name)} · ${formatNaira(classroom.feeAmount || 0)} tuition</option>`).join('')}</select></label>
             <input name="parent" required placeholder="Parent / guardian" class="rounded-lg border p-2 text-sm">
             <input name="parentEmail" type="email" placeholder="Parent / guardian email (for payment updates)" class="rounded-lg border p-2 text-sm">
@@ -162,6 +175,33 @@ function openStudentAddModal() {
             <p class="text-xs text-slate-500">A personal login ID will be generated for the student.</p>
             <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeDirectoryModal()" class="rounded-lg border px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Cancel</button><button ${store.classes.length ? '' : 'disabled'} class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50">Save student</button></div>
         </form>`);
+}
+
+async function handleStudentProfileImageChange(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        event.target.value = '';
+        showToast('Choose a PNG, JPEG, or WebP profile image.', 'error');
+        return;
+    }
+    event.target.disabled = true;
+    try {
+        const profileImage = await optimizeUploadedImage(file, {
+            maxDimension: 800,
+            maxBytes: 300 * 1024
+        });
+        document.getElementById('studentProfileImageData').value = profileImage;
+        const preview = document.getElementById('studentProfilePreview');
+        preview.src = profileImage;
+        preview.classList.remove('hidden');
+        document.getElementById('studentProfilePlaceholder').classList.add('hidden');
+    } catch (error) {
+        event.target.value = '';
+        showToast(`Profile image could not be optimized: ${error.message}`, 'error');
+    } finally {
+        event.target.disabled = false;
+    }
 }
 
 function openStudentRemoveModal() {
@@ -252,7 +292,8 @@ async function addStudent(event) {
                 email,
                 classId: classroom.id,
                 parent: String(values.get('parent')).trim(),
-                parentEmail: String(values.get('parentEmail')).trim()
+                parentEmail: String(values.get('parentEmail')).trim(),
+                profileImage: String(values.get('profileImage') || '')
             })
         });
         await loadStoreData();

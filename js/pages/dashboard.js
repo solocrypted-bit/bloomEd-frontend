@@ -344,6 +344,8 @@ function renderDashboard() {
     // Student overview: assignments, grades, and the weekly timetable.
     } else if (role === 'student') {
         const student = getCurrentStudent();
+        const studentName = student?.name || store.currentUser.name || 'Student';
+        const initials = studentName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
         const grades = buildGradeResultRows(store.grades.filter(grade => grade.studentId === student?.id));
         const completedGrades = grades.filter(grade => grade.score !== null);
         const average = completedGrades.length
@@ -351,10 +353,27 @@ function renderDashboard() {
             : null;
         return `
         <div class="space-y-6">
-            <div>
-                <h1 class="text-2xl font-bold text-slate-800">Student Dashboard</h1>
-                <p class="text-slate-500">Welcome back, ${store.currentUser.name}</p>
-            </div>
+            <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="bg-gradient-to-r from-primary-700 to-primary-900 px-5 py-5 text-white">
+                    <h1 class="text-2xl font-bold">Student Profile</h1>
+                    <p class="mt-1 text-sm text-white/80">Your registered information is read-only.</p>
+                </div>
+                <div class="grid gap-6 p-5 md:grid-cols-[auto_1fr] md:p-6">
+                    <div class="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-primary-100 text-3xl font-bold text-primary-700 shadow-lg">
+                        ${student?.profileImage ? `<img src="${escapeHTML(student.profileImage)}" alt="${escapeHTML(studentName)} profile" class="h-full w-full object-cover">` : escapeHTML(initials)}
+                    </div>
+                    <dl class="grid gap-4 sm:grid-cols-2">
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Full name</dt><dd class="mt-1 font-semibold text-slate-800">${escapeHTML(studentName)}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Class</dt><dd class="mt-1 font-semibold text-slate-800">${escapeHTML(student?.className || 'Not assigned')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Grade level</dt><dd class="mt-1 font-semibold text-slate-800">${escapeHTML(student?.gradeLevel || student?.className || 'Not assigned')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Student email</dt><dd class="mt-1 break-all font-semibold text-slate-800">${escapeHTML(student?.email || 'Not provided')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Parent / guardian</dt><dd class="mt-1 font-semibold text-slate-800">${escapeHTML(student?.parentName || student?.parent || 'Not provided')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Parent email</dt><dd class="mt-1 break-all font-semibold text-slate-800">${escapeHTML(student?.parentEmail || 'Not provided')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</dt><dd class="mt-1 font-semibold capitalize text-slate-800">${escapeHTML(student?.status || 'active')}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Attendance</dt><dd class="mt-1 font-semibold text-slate-800">${Number(student?.attendance || 0)}%</dd></div>
+                    </dl>
+                </div>
+            </section>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <button onclick="navigateTo('studentAssignments')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-tasks text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">My Assignments</h2><p class="mt-1 text-sm text-slate-500">${store.assignments.length} available</p></button>
                 <button onclick="navigateTo('grades')" class="rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-primary-300"><i class="fas fa-chart-line text-primary-600"></i><h2 class="mt-3 font-semibold text-slate-800">My Grades</h2><p class="mt-1 text-sm text-slate-500">${average === null ? 'No completed results' : `${average}% average`} · ${grades.length} subjects</p></button>
