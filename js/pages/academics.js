@@ -164,14 +164,9 @@ async function saveGradeResultFormat(testWeight) {
     const formats = { ...(store.settings.resultFormats || {}) };
     formats[term] = weight;
     try {
-        await apiRequest('/settings', {
+        await apiRequest('/result-formats', {
             method: 'PUT',
-            body: JSON.stringify({
-                schoolName: store.settings.schoolName,
-                academicYear: store.settings.academicYear,
-                term,
-                resultFormats: formats
-            })
+            body: JSON.stringify({ term, testWeight: weight })
         });
         store.settings.resultFormats = formats;
         showToast(`${term} result format saved: ${weight}% CA / Test, ${100 - weight}% Exam.`, 'success');
