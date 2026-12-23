@@ -1,4 +1,12 @@
 // ===================== STUDENT CONTEXT AND GRADE DISPLAY =====================
+function getResultFormatForTerm(term) {
+    const formats = store.settings?.resultFormats || {};
+    const termKey = String(term || '').trim().toLowerCase();
+    const entry = Object.entries(formats).find(([key]) => String(key).trim().toLowerCase() === termKey);
+    const testWeight = Number(entry?.[1]);
+    return [30, 40].includes(testWeight) ? testWeight : 40;
+}
+
 function getCurrentStudent() {
     if (store.currentRole === 'student') {
         return store.students.find(student => student.userId === store.currentUser?.id) || null;
@@ -125,17 +133,50 @@ function renderGradeEntry() {
     const assignedClasses = store.currentRole === 'teacher' ? getTeacherAssignedClasses() : store.classes;
     const className = document.getElementById('gradeEntryClass')?.value || assignedClasses[0]?.name || '';
     const students = store.students.filter(student => studentClassName(student) === className);
+    const activeTerm = String(store.settings.term || 'First Term');
+    const selectedTestWeight = getResultFormatForTerm(activeTerm);
     return `
     <div class="space-y-6">
         <div><h1 class="text-2xl font-bold text-slate-800">Record Grades</h1><p class="text-slate-500">Select a student to open their report card and enter CA / Test and exam marks.</p></div>
-        <label class="grid max-w-sm gap-1 text-sm font-medium text-slate-700">Class
-            <select id="gradeEntryClass" required class="rounded-lg border bg-white p-2" onchange="renderGradeStudentList(this.value)" ${assignedClasses.length ? '' : 'disabled'}>
-                ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}" ${item.name === className ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}
-            </select>
-        </label>
+        <div class="flex flex-wrap items-end gap-4">
+            <label class="grid w-full max-w-sm gap-1 text-sm font-medium text-slate-700">Class
+                <select id="gradeEntryClass" required class="rounded-lg border bg-white p-2" onchange="renderGradeStudentList(this.value)" ${assignedClasses.length ? '' : 'disabled'}>
+                    ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}" ${item.name === className ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}
+                </select>
+            </label>
+            <label class="grid w-full max-w-xs gap-1 text-sm font-medium text-slate-700">Result format for ${escapeHTML(activeTerm)}
+                <select id="gradeResultFormat" class="rounded-lg border bg-white p-2" onchange="saveGradeResultFormat(this.value)">
+                    <option value="40" ${selectedTestWeight === 40 ? 'selected' : ''}>40% CA / Test, 60% Exam</option>
+                    <option value="30" ${selectedTestWeight === 30 ? 'selected' : ''}>30% CA / Test, 70% Exam</option>
+                </select>
+            </label>
+        </div>
         <div id="gradeStudentList">${renderGradeStudentListMarkup(students)}</div>
         ${assignedClasses.length ? '' : '<p class="text-sm text-slate-500">No classes are assigned to your account.</p>'}
     </div>`;
+}
+
+async function saveGradeResultFormat(testWeight) {
+    const weight = Number(testWeight);
+    if (![30, 40].includes(weight)) return;
+    const term = String(store.settings.term || 'First Term');
+    const formats = { ...(store.settings.resultFormats || {}) };
+    formats[term] = weight;
+    try {
+        await apiRequest('/settings', {
+            method: 'PUT',
+            body: JSON.stringify({
+                schoolName: store.settings.schoolName,
+                academicYear: store.settings.academicYear,
+                term,
+                resultFormats: formats
+            })
+        });
+        store.settings.resultFormats = formats;
+        showToast(`${term} result format saved: ${weight}% CA / Test, ${100 - weight}% Exam.`, 'success');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
 function renderGradeStudentListMarkup(students) {
