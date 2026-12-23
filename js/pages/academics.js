@@ -144,7 +144,7 @@ function renderGradeEntry() {
                     ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}" ${item.name === className ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}
                 </select>
             </label>
-            ${store.currentRole === 'admin' ? `<label class="grid w-full max-w-xs gap-1 text-sm font-medium text-slate-700">Result format for ${escapeHTML(activeTerm)}
+            ${store.currentUser?.role === 'admin' && store.currentRole === 'admin' ? `<label class="grid w-full max-w-xs gap-1 text-sm font-medium text-slate-700">Result format for ${escapeHTML(activeTerm)}
                 <select id="gradeResultFormat" class="rounded-lg border bg-white p-2">
                     <option value="40" ${selectedTestWeight === 40 ? 'selected' : ''}>40% CA / Test, 60% Exam</option>
                     <option value="30" ${selectedTestWeight === 30 ? 'selected' : ''}>30% CA / Test, 70% Exam</option>
@@ -158,7 +158,7 @@ function renderGradeEntry() {
 }
 
 async function saveGradeResultFormat(testWeight) {
-    if (store.currentRole !== 'admin') {
+    if (store.currentUser?.role !== 'admin' || store.currentRole !== 'admin') {
         showToast('Only administrators can set the result format.', 'error');
         return;
     }
