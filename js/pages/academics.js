@@ -144,13 +144,13 @@ function renderGradeEntry() {
                     ${assignedClasses.map(item => `<option value="${escapeHTML(item.name)}" ${item.name === className ? 'selected' : ''}>${escapeHTML(item.name)}</option>`).join('')}
                 </select>
             </label>
-            <label class="grid w-full max-w-xs gap-1 text-sm font-medium text-slate-700">Result format for ${escapeHTML(activeTerm)}
+            ${store.currentRole === 'admin' ? `<label class="grid w-full max-w-xs gap-1 text-sm font-medium text-slate-700">Result format for ${escapeHTML(activeTerm)}
                 <select id="gradeResultFormat" class="rounded-lg border bg-white p-2">
                     <option value="40" ${selectedTestWeight === 40 ? 'selected' : ''}>40% CA / Test, 60% Exam</option>
                     <option value="30" ${selectedTestWeight === 30 ? 'selected' : ''}>30% CA / Test, 70% Exam</option>
                 </select>
             </label>
-            <button type="button" onclick="saveGradeResultFormat(document.getElementById('gradeResultFormat').value)" class="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700">Save</button>
+            <button type="button" onclick="saveGradeResultFormat(document.getElementById('gradeResultFormat').value)" class="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700">Save</button>` : ''}
         </div>
         <div id="gradeStudentList">${renderGradeStudentListMarkup(students)}</div>
         ${assignedClasses.length ? '' : '<p class="text-sm text-slate-500">No classes are assigned to your account.</p>'}
@@ -158,6 +158,10 @@ function renderGradeEntry() {
 }
 
 async function saveGradeResultFormat(testWeight) {
+    if (store.currentRole !== 'admin') {
+        showToast('Only administrators can set the result format.', 'error');
+        return;
+    }
     const weight = Number(testWeight);
     if (![30, 40].includes(weight)) return;
     const term = String(store.settings.term || 'First Term');
